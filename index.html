@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    
+    <meta name="description" content="Інформаційна база даних професійного кіберспорту: команди, гравці та турніри 2026 року.">
+<meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
+<meta name="author" content="Процака Максим">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EsportsDB | Головна</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    
+    <div id="gameSidebar" class="sidebar">
+    <div class="sidebar-header" style="padding: 25px; color: var(--soft-blue); font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.1);">
+        ПОПУЛЯРНІ В STEAM
+    </div>
+    <div class="game-list" style="overflow-y: auto; flex: 1;">
+        <div class="game-item">Dota 2</div>
+        <div class="game-item">Counter-Strike 2</div>
+        <div class="game-item">PUBG: BATTLEGROUNDS</div>
+        <div class="game-item">Apex Legends</div>
+        <div class="game-item">Helldivers 2</div>
+        <div class="game-item">Baldur's Gate 3</div>
+        <div class="game-item">Elden Ring</div>
+        <div class="game-item">Cyberpunk 2077</div>
+        <div class="game-item">Rust</div>
+        <div class="game-item">Destiny 2</div>
+        <div class="game-item">Palworld</div>
+        <div class="game-item">Warframe</div>
+        <div class="game-item">Team Fortress 2</div>
+        <div class="game-item">Grand Theft Auto V</div>
+    </div>
+</div>
+
+
+
+<div class="sidebar-toggle" onclick="toggleSidebar()">  
+    <span></span>
+    <span></span>
+    <span></span>
+</div>
+<header>
+        <nav class="navbar">
+            
+            <div class="logo" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke="#00f2fe" stroke-width="6" fill="rgba(0, 242, 254, 0.1)"/>
+                    <path d="M50 15 L80 27 V50 C80 68 50 82 50 82 C50 82 20 68 20 50 V27 L50 15 Z" fill="#00f2fe" fill-opacity="0.3"/>
+                    <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="28" fill="#ffffff" text-anchor="middle">DB</text>
+                </svg>
+                <div style="font-size: 24px; font-weight: bold; color: white; letter-spacing: 1px;">
+                    Esports<span style="color: #00f2fe; text-shadow: 0 0 10px rgba(0,242,254,0.5);">DB</span>
+                </div>
+            </div>
+            <ul class="nav-links">
+                <li><a href="index.html">Головна</a></li>
+                <li><a href="tournaments.html">Турніри</a></li>
+                <li><a href="teams.html">Команди</a></li>
+                <li><a href="players.html">Гравці</a></li>
+                <li><a href="contact.html">Контакти</a></li>
+            </ul>
+        </nav>
+    </header>
+     
+    
+
+<main>
+    <div class="search-container">
+        <h1>Знайди свою команду</h1>
+        <p>Швидкий доступ до статистики професійних колективів Dota 2</p>
+        
+        <div class="search-wrapper">
+ <div class="search-box">
+    <input type="text" id="teamSearch" placeholder="Введіть назву команди..." onkeyup="showSuggestions(this.value)" onkeypress="handleKeyPress(event)">
+    
+    <svg class="search-icon" onclick="executeSearch()" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    </svg>
+</div>
+            <div id="suggestionsBox" class="suggestions-box"></div>
+        </div>
+        
+        <div id="searchMessage" style="color: #ff4f4f; margin-top: 15px; min-height: 20px;"></div>
+        </div>
+            <div id="searchMessage" style="color: #ff4f4f; margin-top: 15px; min-height: 20px;"></div>
+        </div>
+
+        <section class="matches-section">
+            <div class="matches-header">
+                <h2>Матчі дня</h2>
+            </div>
+            
+            <div class="matches-grid">
+                <div class="match-card live">
+                    <div class="match-status">LIVE</div>
+                    <div class="teams-versus">
+                        <div class="team-vs">
+                            <span class="team-name">Team Spirit</span>
+                        </div>
+                        <div class="score-box">
+                            <span class="score-live">1</span>
+                            <span class="vs-text">:</span>
+                            <span class="score-live">0</span>
+                        </div>
+                        <div class="team-vs">
+                            <span class="team-name">Falcons</span>
+                        </div>
+                    </div>
+                    <div class="match-tournament">PGL Wallachia</div>
+                </div>
+
+                <div class="match-card upcoming">
+                    <div class="match-status time">17:00</div>
+                    <div class="teams-versus">
+                        <div class="team-vs">
+                            <span class="team-name">NAVI</span>
+                        </div>
+                        <div class="score-box">
+                            <span class="vs-text">VS</span>
+                        </div>
+                        <div class="team-vs">
+                            <span class="team-name">Team Liquid</span>
+                        </div>
+                    </div>
+                    <div class="match-tournament">DreamLeague S23</div>
+                </div>
+
+                <div class="match-card upcoming">
+                    <div class="match-status time">20:30</div>
+                    <div class="teams-versus">
+                        <div class="team-vs">
+                            <span class="team-name">Gaimin Glad.</span>
+                        </div>
+                        <div class="score-box">
+                            <span class="vs-text">VS</span>
+                        </div>
+                        <div class="team-vs">
+                            <span class="team-name">Tundra</span>
+                        </div>
+                    </div>
+                    <div class="match-tournament">DreamLeague S23</div>
+                </div>
+            </div>
+            <section class="matches-section">
+            <div class="matches-header">
+                <h2>Найкращі команди сезону</h2>
+            </div>
+            
+            <div class="grid">
+                <div class="card">
+                    <h3>Team Falcons</h3>
+                    <p style="color: #b0b0b0;">Рейтинг: Топ-1</p>
+                    <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 78%</p>
+                </div>
+                <div class="card">
+                    <h3>Team Spirit</h3>
+                    <p style="color: #b0b0b0;">Рейтинг: Топ-2</p>
+                    <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 65%</p>
+                </div>
+                <div class="card">
+                    <h3>Xtreme Gaming</h3>
+                    <p style="color: #b0b0b0;">Рейтинг: Топ-3</p>
+                    <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 62%</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="matches-section">
+            <div class="matches-header">
+                <h2>Зіркові гравці</h2>
+            </div>
+            
+            <div class="grid">
+                <div class="card">
+                    <h3>Malr1ne</h3>
+                    <p style="color: #b0b0b0;">Роль: Mid</p>
+                    <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Falcons</p>
+                </div>
+                <div class="card">
+                    <h3>Yatoro</h3>
+                    <p style="color: #b0b0b0;">Роль: Carry</p>
+                    <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Spirit</p>
+                </div>
+                <div class="card">
+                    <h3>Nisha</h3>
+                    <p style="color: #b0b0b0;">Роль: Mid</p>
+                    <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Liquid</p>
+                </div>
+            </div>
+        </section>
+        </section>
+        </main> <script src="js/script.js"></script>x   
+
+    </div>
+</main>
+
+    <script src="js/script.js"></script>
+
+    
+    <footer class="site-footer">
+<div class="footer-container">
+        <div class="footer-column">
+            <h3>USA</h3>
+            <p><span>Розташування:</span> Matawan NJ, 07747</p>
+            <p><span>Номер телефону:</span> +1 732 475 3001</p>
+            <p><span>Електронна пошта:</span> Info@vabrothers.eu</p>
+        </div>
+
+        <div class="footer-column highlight">
+            <h3>Ukraine</h3>
+            <p><span>Розташування:</span> Львів, Україна</p>
+            <p><span>Номер телефону:</span> +380 97 431 2413</p>
+            <p><span>Електронна пошта:</span> info@esportsdb.ua</p>
+        </div>
+
+        <div class="footer-column">
+            <h3>Poland</h3>
+            <p><span>Розташування:</span> Warszawa, Marszałkowska 89</p>
+            <p><span>Номер телефону:</span> +48 808 274 032</p>
+            <p><span>Електронна пошта:</span> Info@vabrothers.pl</p>
+        </div>
+
+        <div class="footer-column">
+            <h3>Quick Links</h3>
+            <ul class="footer-links">
+                <li><a href="index.html">Головна</a></li>
+                <li><a href="tournaments.html">Турніри</a></li>
+                <li><a href="players.html">Гравці</a></li>
+                <li><a href="contact.html">Контакти</a></li>
+            </ul>
+        </div>
+    </div>
+    <div class="footer-bottom">
+        &copy; 2026 ESPORTSDB. Всі права захищені.
+    </div>
+</footer>
+
+
+</body>
+</html>

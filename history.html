@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Історія матчів | EsportsDB</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <header>
+        <nav class="navbar">
+            <div class="logo">Esports<span>DB</span></div>
+            <ul class="nav-links">
+                <li><a href="index.html">Головна</a></li>
+                <li><a href="tournaments.html">Турніри</a></li>
+                <li><a href="teams.html">Команди</a></li>
+                <li><a href="players.html">Гравці</a></li>
+                <li><a href="contact.html">Контакти</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+            <h1 id="teamTitle" style="color: var(--accent); margin: 0;">Історія матчів</h1>
+            <a href="teams.html" class="btn" style="width: auto; padding: 8px 20px;">Назад до команд</a>
+        </div>
+
+        <div class="card" style="padding: 0; overflow: hidden;">
+            <div id="historyContent">
+                </div>
+        </div>
+    </main>
+
+    <script src="js/script.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const params = new URLSearchParams(window.location.search);
+            const team = params.get('team');
+            if (team) {
+                document.getElementById('teamTitle').textContent = `Історія матчів: ${team}`;
+                renderFullHistory(team);
+            }
+        });
+    </script>
+
+
+    <footer class="site-footer">
+    <div class="footer-container">
+        <div class="footer-column">
+            <h3>USA</h3>
+            <p><span>Розташування:</span> Matawan NJ, 07747</p>
+            <p><span>Номер телефону:</span> +1 732 475 3001</p>
+            <p><span>Електронна пошта:</span> Info@vabrothers.eu</p>
+            <div class="footer-socials">
+                <a href="#" class="social-icon">f</a>
+                <a href="#" class="social-icon">i</a>
+            </div>
+        </div>
+
+        <div class="footer-column highlight">
+            <h3>Ukraine</h3>
+            <p><span>Розташування:</span> Львів, Україна</p>
+            <p><span>Номер телефону:</span> +380 97 431 2413</p>
+            <p><span>Електронна пошта:</span> info@esportsdb.ua</p>
+            <div class="footer-socials">
+                <a href="#" class="social-icon">f</a>
+                <a href="#" class="social-icon">i</a>
+            </div>
+        </div>
+
+        <div class="footer-column">
+            <h3>Poland</h3>
+            <p><span>Розташування:</span> Warszawa, Marszałkowska 89</p>
+            <p><span>Номер телефону:</span> +48 808 274 032</p>
+            <p><span>Електронна пошта:</span> Info@vabrothers.pl</p>
+            <div class="footer-socials">
+                <a href="#" class="social-icon">f</a>
+                <a href="#" class="social-icon">i</a>
+            </div>
+        </div>
+    </div>
+    <div class="footer-bottom">
+        &copy; 2026 ESPORTSDB. Всі права захищені.
+    </div>
+</footer>
+
+
+</body>
+</html>

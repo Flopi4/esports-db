@@ -1,0 +1,769 @@
+:root {
+    --bg-dark: #0f0c29; /* Глибокий темно-синій */
+    --accent-purple: #9d50bb; /* Насичений фіолетовий */
+    --accent-blue: #240b36; /* Темний пурпур для градієнта */
+    --soft-blue: #4facfe; /* М'який блакитний для акцентів */
+    --neon-glow: 0 0 15px rgba(79, 172, 254, 0.5);
+    --card-bg: rgba(255, 255, 255, 0.05); /* Напівпрозорі картки */
+}
+
+body {
+    /* Підключаємо картинку з папки img */
+    background-image: url('../img/dota_fon_kursowa.jpg') !important; 
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center center;
+    background-attachment: fixed;
+
+    /* Повертаємо твої старі налаштування шрифтів */
+    color: white;
+    font-family: 'Segoe UI', Roboto, sans-serif;
+    margin: 0;
+}
+
+/* Навігація */
+.navbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 50px;
+    background: rgba(22, 27, 34, 0.95);
+    border-bottom: 1px solid #30363d;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+.logo { font-size: 24px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+.logo span { color: var(--accent); }
+
+.nav-links { display: flex; list-style: none; gap: 25px; margin: 0; }
+.nav-links a { text-decoration: none; color: var(--text-gray); font-weight: 500; transition: 0.3s; }
+.nav-links a:hover { color: var(--accent); }
+
+/* Основний контент */
+main { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
+
+.grid { 
+    display: grid; 
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); 
+    gap: 25px; 
+}
+
+/* Картки */
+.card {
+    background: var(--card-bg);
+    backdrop-filter: blur(10px); /* Ефект матового скла */
+    border: 1px solid rgba(157, 80, 187, 0.3); /* Фіолетова тонка рамка */
+    border-radius: 15px;
+    padding: 20px;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+    text-align: center;
+}
+
+.card:hover {
+    transform: translateY(-10px); /* Картка піднімається */
+    border-color: var(--soft-blue);
+    box-shadow: 0 0 20px rgba(79, 172, 254, 0.4); /* М'яке синє сяйво */
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.card h3 {
+    color: var(--soft-blue);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 15px;
+}
+
+/* Кнопки з ефектом наведення */
+.btn {
+    background: linear-gradient(90deg, var(--accent-purple), var(--soft-blue));
+    border: none;
+    border-radius: 25px;
+    color: white;
+    padding: 10px 20px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.3s;
+    text-transform: uppercase;
+    font-size: 0.8rem;
+}
+
+.btn:hover {
+    letter-spacing: 2px; /* Ефект розширення тексту */
+    box-shadow: var(--neon-glow);
+    filter: brightness(1.1);
+}
+
+.btn:active {
+    transform: scale(0.98);
+}
+
+/* Стилізація таблиці статистики у модальному вікні */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+    background: #0b0e14;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+th, td {
+    padding: 12px 15px;
+    text-align: left;
+    border-bottom: 1px solid #30363d;
+}
+
+th {
+    background-color: #1c2128;
+    color: var(--accent);
+    text-transform: uppercase;
+    font-size: 12px;
+}
+
+tr:last-child td { border-bottom: none; }
+
+
+input, textarea {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 15px;
+    background: #0b0e14;
+    border: 1px solid #30363d;
+    color: white;
+    border-radius: 8px;
+    box-sizing: border-box; 
+}
+
+input:focus {
+    border-color: var(--accent);
+    outline: none;
+}
+
+.grid { 
+    display: grid; 
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); 
+    gap: 25px; 
+    align-items: stretch; 
+}
+
+.card {
+    background: rgba(255, 255, 255, 0.03); 
+    border: 1px solid rgba(79, 172, 254, 0.2); 
+    border-radius: 15px;
+    padding: 25px;
+    backdrop-filter: blur(10px);
+    transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.card:hover {
+    transform: translateY(-10px);
+    border-color: #4facfe; 
+    box-shadow: 0 0 20px rgba(79, 172, 254, 0.3);
+    background: rgba(255, 255, 255, 0.07);
+}
+
+
+.btn {
+    background: linear-gradient(135deg, #9d50bb 0%, #4facfe 100%);
+    color: #ffffff !important; 
+    border: none;
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-weight: bold;
+    text-transform: uppercase;
+    cursor: pointer;
+    margin-top: auto;
+    transition: 0.3s;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+}
+
+.btn:hover {
+    filter: brightness(1.2);
+    box-shadow: 0 0 15px rgba(79, 172, 254, 0.6);
+    transform: scale(1.05);
+}
+
+.logo {
+    font-size: 2rem;
+    font-weight: 800;
+    background: linear-gradient(to right, #4facfe 0%, #9d50bb 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(var(--neon-glow));
+}
+
+.sidebar {
+    position: fixed;
+    left: -260px; 
+    top: 0;
+    width: 260px;
+    height: 100%; 
+    background: rgba(15, 12, 41, 0.95);
+    backdrop-filter: blur(15px);
+    border-right: 2px solid var(--soft-blue);
+    transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+}
+
+.sidebar.active {
+    left: 0;
+}
+
+.sidebar-toggle {
+    position: fixed;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 50px;
+    background: linear-gradient(135deg, var(--accent-purple), var(--soft-blue));
+    border-radius: 0 8px 8px 0;
+    cursor: pointer;
+    z-index: 2001;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    box-shadow: var(--neon-glow);
+    transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar.active + .sidebar-toggle {
+    left: 260px;
+}
+
+.sidebar-toggle span {
+    width: 20px;
+    height: 3px;
+    background: white;
+    border-radius: 2px;
+}
+
+.sidebar-header {
+    padding: 25px;
+    font-weight: bold;
+    font-size: 1.2rem;
+    color: var(--soft-blue);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    text-transform: uppercase;
+}
+
+.game-list {
+    padding: 10px 0;
+    overflow-y: auto; 
+    flex: 1;
+}
+
+.game-list::-webkit-scrollbar {
+    width: 5px;
+}
+.game-list::-webkit-scrollbar-thumb {
+    background: var(--accent-purple);
+    border-radius: 10px;
+}
+
+.game-item {
+    padding: 15px 25px;
+    color: white;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: 0.3s;
+    border-left: 3px solid transparent;
+}
+
+.game-item:hover {
+    background: rgba(79, 172, 254, 0.1);
+    border-left-color: var(--soft-blue);
+    padding-left: 35px;
+}
+
+.news-section {
+    padding: 100px 10% 50px;
+    background: linear-gradient(to bottom, transparent, rgba(157, 80, 187, 0.05));
+}
+
+.section-title {
+    font-size: 2.5rem;
+    color: #4facfe;
+    margin-bottom: 40px;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    text-shadow: 0 0 15px rgba(79, 172, 254, 0.5);
+}
+
+.news-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 30px;
+}
+
+.news-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(79, 172, 254, 0.1);
+    border-radius: 20px;
+    padding: 30px;
+    backdrop-filter: blur(10px);
+    transition: 0.4s ease;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+}
+
+.news-card:hover {
+    transform: translateY(-10px);
+    border-color: #9d50bb;
+    box-shadow: 0 10px 30px rgba(157, 80, 187, 0.2);
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.news-badge {
+    background: linear-gradient(135deg, #9d50bb, #4facfe);
+    color: white;
+    padding: 5px 15px;
+    border-radius: 50px;
+    font-size: 0.8rem;
+    width: fit-content;
+    margin-bottom: 20px;
+    font-weight: bold;
+}
+
+.news-card h3 {
+    color: white;
+    margin-bottom: 15px;
+    font-size: 1.4rem;
+}
+
+.news-card p {
+    color: #b0b0b0;
+    line-height: 1.6;
+    margin-bottom: 20px;
+    font-size: 0.95rem;
+}
+
+.news-date {
+    margin-top: auto;
+    color: #4facfe;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.site-footer {
+    background: rgba(15, 12, 41, 0.98); 
+    border-top: 2px solid var(--soft-blue);
+    padding: 60px 10% 20px;
+    margin-top: 50px;
+    backdrop-filter: blur(10px);
+}
+
+.footer-container {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr); 
+    gap: 20px;
+    padding: 40px 10%;
+}
+
+@media (max-width: 992px) {
+    .footer-container {
+        grid-template-columns: repeat(2, 1fr); 
+    }
+}
+
+@media (max-width: 600px) {
+    .footer-container {
+        grid-template-columns: 1fr; 
+    }
+}
+
+.footer-column {
+    flex: 1;
+    min-width: 250px;
+}
+
+.footer-column h3 {
+    color: var(--soft-blue);
+    font-size: 1.5rem;
+    margin-bottom: 20px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.footer-column p {
+    color: #b0b0b0;
+    font-size: 0.9rem;
+    line-height: 1.8;
+    margin-bottom: 10px;
+}
+
+.footer-column p span {
+    display: block;
+    color: #666;
+    font-size: 0.8rem;
+    margin-bottom: 2px;
+}
+.footer-column.highlight h3 {
+    background: linear-gradient(to right, #4facfe 0%, #9d50bb 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.footer-socials {
+    display: flex;
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.social-icon {
+    width: 35px;
+    height: 35px;
+    background: rgba(79, 172, 254, 0.1);
+    border: 1px solid var(--soft-blue);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    text-decoration: none;
+    transition: 0.3s;
+}
+
+.social-icon:hover {
+    background: var(--accent);
+    box-shadow: 0 0 15px var(--accent);
+    transform: translateY(-3px);
+}
+
+.footer-bottom {
+    text-align: center;
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 1px solid rgba(255,255,255,0.05);
+    color: #444;
+    font-size: 0.8rem;
+}
+
+.matches-section {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 40px 20px;
+}
+
+.matches-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+    border-bottom: 1px solid rgba(157, 80, 187, 0.2);
+    padding-bottom: 10px;
+}
+
+.matches-header h2 {
+    color: #4facfe;
+    font-size: 1.8rem;
+    text-transform: uppercase;
+    text-shadow: 0 0 10px rgba(79, 172, 254, 0.4);
+}
+
+.live-indicator-global {
+    color: #b0b0b0;
+    font-size: 0.9rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.matches-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 20px;
+}
+
+.match-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(79, 172, 254, 0.1);
+    border-radius: 15px;
+    padding: 20px;
+    backdrop-filter: blur(10px);
+    position: relative;
+    transition: 0.3s ease;
+}
+
+.match-card:hover {
+    transform: translateY(-5px);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.match-card.live {
+    border-color: #ff4f4f;
+    box-shadow: 0 0 15px rgba(255, 79, 79, 0.15);
+}
+
+.match-card.live:hover {
+    box-shadow: 0 0 25px rgba(255, 79, 79, 0.3);
+}
+
+.match-status {
+    position: absolute;
+    top: 15px;
+    left: 20px;
+    font-size: 0.75rem;
+    font-weight: bold;
+    padding: 3px 10px;
+    border-radius: 20px;
+}
+
+.live .match-status {
+    background: #ff4f4f;
+    color: white;
+    animation: pulse 1.5s infinite; 
+}
+
+.upcoming .match-status.time {
+    background: rgba(79, 172, 254, 0.1);
+    color: #4facfe;
+    border: 1px solid rgba(79, 172, 254, 0.3);
+}
+
+/* Блок з командами та рахунком */
+.teams-versus {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 25px 0 10px 0;
+}
+
+.team-vs {
+    flex: 1;
+    text-align: center;
+}
+
+.team-name {
+    color: white;
+    font-weight: 600;
+    font-size: 1.1rem;
+}
+
+.score-box {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 15px;
+}
+
+.score-live {
+    color: #ff4f4f;
+    font-size: 1.4rem;
+    font-weight: bold;
+    text-shadow: 0 0 10px rgba(255, 79, 79, 0.5);
+}
+
+.vs-text {
+    color: #666;
+    font-size: 0.9rem;
+    font-weight: bold;
+}
+
+.match-tournament {
+    text-align: center;
+    color: #777;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    margin-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    padding-top: 8px;
+}
+
+@keyframes pulse {
+    0% { opacity: 0.6; }
+    50% { opacity: 1; }
+    100% { opacity: 0.6; }
+}
+
+.modal-section-title {
+    font-size: 1rem;
+    font-weight: bold;
+    color: var(--soft-blue);
+    margin: 15px 0 8px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.bracket-container {
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(157, 80, 187, 0.15);
+    border-radius: 12px;
+    padding: 15px;
+    max-height: 400px;
+    overflow-y: auto; 
+}
+
+.bracket-title {
+    color: #ffd700;
+    font-size: 0.85rem;
+    font-weight: bold;
+    text-transform: uppercase;
+    margin: 15px 0 10px 0;
+    border-left: 3px solid #ffd700;
+    padding-left: 8px;
+}
+
+.bracket-title:first-child {
+    margin-top: 0;
+}
+
+.bracket-row {
+    display: flex;
+    gap: 20px;
+    justify-content:开;
+    align-items: stretch;
+}
+
+.bracket-round {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    flex: 1;
+    min-width: 140px;
+}
+
+.round-title {
+    font-size: 0.75rem;
+    color: #777;
+    text-align: center;
+    margin-bottom: 5px;
+    text-transform: uppercase;
+}
+
+.matchup {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 6px;
+    margin-bottom: 10px;
+    overflow: hidden;
+}
+
+.matchup.title-margin {
+    margin-top: 20px;
+}
+
+.matchup.no-margin {
+    margin-bottom: 0;
+}
+
+.slot {
+    padding: 6px 10px;
+    font-size: 0.85rem;
+    color: #e0e0e0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: #140f26;
+}
+
+.slot:last-child {
+    border-bottom: none;
+}
+
+.champion-slot {
+    border-left: 3px solid #ffd700;
+    background: rgba(255, 215, 0, 0.02);
+}
+
+.grand-final-box {
+    max-width: 250px;
+    margin: 0 auto;
+}
+
+.bracket-container::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+.bracket-container::-webkit-scrollbar-thumb {
+    background: var(--accent-purple);
+    border-radius: 10px;
+}
+
+.search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.search-box input {
+    padding-right: 45px; 
+}
+
+.search-icon {
+    position: absolute;
+    top: 12px; 
+    right: 15px;
+    width: 20px; 
+    height: 20px;
+    color: var(--soft-blue); 
+    cursor: pointer;
+    transition: color 0.3s ease, transform 0.2s ease;
+}
+
+.search-icon:hover {
+    color: var(--accent-purple); 
+    transform: scale(1.1);
+}
+
+.footer-links {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.footer-links li {
+    margin-bottom: 12px;
+}
+
+.footer-links li a {
+    color: #b0b0b0;
+    text-decoration: none;
+    font-size: 0.95rem;
+    transition: 0.3s;
+    display: block;
+}
+
+.footer-links li a:hover {
+    color: var(--soft-blue);
+    transform: translateX(5px);
+}
+
+@media (max-width: 768px) {
+    .container {
+        flex-direction: column;
+    }
+
+    nav {
+        display: none; 
+    }
+
+    .card {
+        width: 100%;
+        margin-bottom: 20px;
+    }
+
+    h1 {
+        font-size: 1.5rem;
+    }
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+}
