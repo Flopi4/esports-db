@@ -2,17 +2,173 @@
 <html lang="uk">
 <head>
     <meta name="description" content="Інформаційна база даних професійного кіберспорту: команди, гравці та турніри 2026 року.">
-<meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
-<meta name="author" content="Процака Максим">
+    <meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
+    <meta name="author" content="Процака Максим">
     <meta charset="UTF-8">
     <title>Турніри | EsportsDB</title>
     <link rel="stylesheet" href="css/style.css">
+    <style>
+        /* Стилі для модального вікна турнірів та турнірної сітки */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(5px);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal.active {
+            display: flex;
+        }
+        .modal-content {
+            background: #0d1117;
+            border: 2px solid #00f2fe;
+            box-shadow: 0 0 25px rgba(0, 242, 254, 0.4);
+            border-radius: 12px;
+            width: 95%;
+            max-width: 900px;
+            max-height: 85vh;
+            overflow-y: auto;
+            position: relative;
+            padding: 25px;
+            color: #ffffff;
+        }
+        .close-modal {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            font-size: 30px;
+            color: #8b949e;
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+        .close-modal:hover {
+            color: #ff4444;
+        }
+        .modal-tabs {
+            display: flex;
+            gap: 10px;
+            border-bottom: 1px solid #21262d;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+        }
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: #8b949e;
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 6px;
+            transition: all 0.3s;
+        }
+        .tab-btn.active {
+            background: rgba(0, 242, 254, 0.1);
+            color: #00f2fe;
+            border: 1px solid #00f2fe;
+        }
+        .tab-panel {
+            display: none;
+        }
+        .tab-panel.active {
+            display: block;
+        }
+
+        /* Стилі для професійної турнірної сітки (Bracket) */
+        .bracket-scroll {
+            overflow-x: auto;
+            padding: 10px 0;
+        }
+        .bracket-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            min-width: 750px;
+            background: #161b22;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+        }
+        .bracket-round {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            gap: 30px;
+            flex: 1;
+        }
+        .round-title {
+            font-size: 12px;
+            color: #8b949e;
+            text-transform: uppercase;
+            text-align: center;
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+            font-weight: bold;
+        }
+        .bracket-match {
+            background: #21262d;
+            border-radius: 6px;
+            border: 1px solid #30363d;
+            padding: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .bracket-team {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 10px;
+            font-size: 13px;
+            border-radius: 4px;
+            color: #c9d1d9;
+        }
+        .bracket-team.winner {
+            color: #00ff00;
+            font-weight: bold;
+            background: rgba(0, 255, 0, 0.05);
+        }
+        .bracket-team span:last-child {
+            font-weight: bold;
+            background: rgba(255,255,255,0.05);
+            padding: 0 6px;
+            border-radius: 3px;
+        }
+        .bracket-divider {
+            color: #30363d;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        /* Стилі для таблиці розподілу призових */
+        .prize-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        .prize-table th, .prize-table td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #21262d;
+        }
+        .prize-table th {
+            color: #8b949e;
+        }
+        .place-1 { color: #ffd700; font-weight: bold; }
+        .place-2 { color: #c0c0c0; font-weight: bold; }
+        .place-3 { color: #cd7f32; font-weight: bold; }
+    </style>
 </head>
 <body>
 <header>
         <nav class="navbar">
-            
-            <div class="logo" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+            <div class="logo" style="display: flex; align-items: center; gap: 10px; cursor: pointer;" onclick="window.location.href='index.html'">
                 <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke="#00f2fe" stroke-width="6" fill="rgba(0, 242, 254, 0.1)"/>
                     <path d="M50 15 L80 27 V50 C80 68 50 82 50 82 C50 82 20 68 20 50 V27 L50 15 Z" fill="#00f2fe" fill-opacity="0.3"/>
@@ -24,7 +180,7 @@
             </div>
             <ul class="nav-links">
                 <li><a href="index.html">Головна</a></li>
-                <li><a href="tournaments.html">Турніри</a></li>
+                <li><a href="tournaments.html" class="active">Турніри</a></li>
                 <li><a href="teams.html">Команди</a></li>
                 <li><a href="players.html">Гравці</a></li>
                 <li><a href="contact.html">Контакти</a></li>
@@ -42,7 +198,7 @@
                 <p><span>Дисципліна:</span> Dota 2</p>
                 <p><span>Призовий фонд:</span> $1,000,000</p>
                 <p><span>Локація:</span> Белград, Сербія</p>
-                <button class="btn">Детальніше</button>
+                <button class="btn" onclick="openTournamentModal('BetBoom Dacha Belgrade 2026')">Детальніше</button>
             </div>
 
             <div class="card tournament-card">
@@ -51,7 +207,7 @@
                 <p><span>Дисципліна:</span> Dota 2</p>
                 <p><span>Призовий фонд:</span> $1,000,000</p>
                 <p><span>Локація:</span> Бухарест, Румунія</p>
-                <button class="btn">Детальніше</button>
+                <button class="btn" onclick="openTournamentModal('PGL Wallachia Season 3')">Детальніше</button>
             </div>
 
             <div class="card tournament-card">
@@ -60,7 +216,7 @@
                 <p><span>Дисципліна:</span> Dota 2</p>
                 <p><span>Призовий фонд:</span> $1,000,000</p>
                 <p><span>Локація:</span> Онлайн (Європа)</p>
-                <button class="btn">Детальніше</button>
+                <button class="btn" onclick="openTournamentModal('DreamLeague Season 25')">Детальніше</button>
             </div>
 
             <div class="card tournament-card major-tournament">
@@ -69,7 +225,7 @@
                 <p><span>Дисципліна:</span> Dota 2</p>
                 <p><span>Призовий фонд:</span> $2,000,000</p>
                 <p><span>Локація:</span> Ер-Ріяд, Саудівська Аравія</p>
-                <button class="btn">Детальніше</button>
+                <button class="btn" onclick="openTournamentModal('Riyadh Masters 2026')">Детальніше</button>
             </div>
 
             <div class="card tournament-card">
@@ -78,7 +234,7 @@
                 <p><span>Дисципліна:</span> CS2</p>
                 <p><span>Призовий фонд:</span> $1,250,000</p>
                 <p><span>Локація:</span> Копенгаген, Данія</p>
-                <button class="btn">Детальніше</button>
+                <button class="btn" onclick="openTournamentModal('PGL Major Copenhagen')">Детальніше</button>
             </div>
 
             <div class="card tournament-card Aegis-tournament">
@@ -87,7 +243,7 @@
                 <p><span>Дисципліна:</span> Dota 2</p>
                 <p><span>Призовий фонд:</span> $3,000,000+</p>
                 <p><span>Локація:</span> Буде оголошено</p>
-                <button class="btn">Детальніше</button>
+                <button class="btn" onclick="openTournamentModal('The International 2026')">Детальніше</button>
             </div>
 
             <div class="card tournament-card">
@@ -96,26 +252,62 @@
                 <p><span>Дисципліна:</span> Dota 2</p>
                 <p><span>Призовий фонд:</span> $1,000,000</p>
                 <p><span>Локація:</span> Бангкок, Таїланд</p>
-                <button class="btn">Детальніше</button>
+                <button class="btn" onclick="openTournamentModal('ESL One Bangkok 2026')">Детальніше</button>
             </div>
 
         </div>
     </section>
 </main>
-    <script src="js/script.js"></script>
 
+<div id="tournamentModal" class="modal">
+    <div class="modal-content">
+        <span class="close-modal" onclick="closeTournamentModal()">&times;</span>
+        <h2 id="modalTournamentName" style="color: #00f2fe; margin-bottom: 15px;">Назва Турніру</h2>
+        
+        <div class="modal-tabs">
+            <button class="tab-btn active" onclick="switchTournamentTab('info')">Інформація про турнір</button>
+            <button class="tab-btn" onclick="switchTournamentTab('bracket')">Турнірна сітка (Play-off)</button>
+        </div>
 
-    <footer class="site-footer">
+        <div id="tourPanelInfo" class="tab-panel active">
+            <div style="background: #161b22; padding: 15px; border-radius: 8px; border: 1px solid #30363d; margin-bottom: 20px;">
+                <p style="margin-bottom: 8px;"><strong>Дисципліна:</strong> <span id="modalDiscipline">Dota 2</span></p>
+                <p style="margin-bottom: 8px;"><strong>Локація:</strong> <span id="modalLocation">-</span></p>
+                <p style="margin-bottom: 8px;"><strong>Загальний призовий фонд:</strong> <span id="modalPrize" style="color: #00f2fe; font-weight: bold;">-</span></p>
+            </div>
+            <h3>Розподіл призових місць та учасники</h3>
+            <table class="prize-table">
+                <thead>
+                    <tr>
+                        <th>Місце</th>
+                        <th>Призові</th>
+                        <th>Команда</th>
+                    </tr>
+                </thead>
+                <tbody id="modalPrizeTableBody">
+                    </tbody>
+            </table>
+        </div>
+
+        <div id="tourPanelBracket" class="tab-panel">
+            <p style="color: #8b949e; margin-bottom: 15px; font-size: 14px;">Стадія навилітання (Сетка Play-off):</p>
+            <div class="bracket-scroll">
+                <div class="bracket-wrapper" id="modalTournamentBracket">
+                    </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="js/script.js"></script>
+
+<footer class="site-footer">
     <div class="footer-container">
         <div class="footer-column">
             <h3>USA</h3>
             <p><span>Розташування:</span> Matawan NJ, 07747</p>
             <p><span>Номер телефону:</span> +1 732 475 3001</p>
             <p><span>Електронна пошта:</span> Info@vabrothers.eu</p>
-            <div class="footer-socials">
-                <a href="#" class="social-icon">f</a>
-                <a href="#" class="social-icon">i</a>
-            </div>
         </div>
 
         <div class="footer-column highlight">
@@ -123,10 +315,6 @@
             <p><span>Розташування:</span> Львів, Україна</p>
             <p><span>Номер телефону:</span> +380 97 431 2413</p>
             <p><span>Електронна пошта:</span> info@esportsdb.ua</p>
-            <div class="footer-socials">
-                <a href="#" class="social-icon">f</a>
-                <a href="#" class="social-icon">i</a>
-            </div>
         </div>
 
         <div class="footer-column">
@@ -134,17 +322,12 @@
             <p><span>Розташування:</span> Warszawa, Marszałkowska 89</p>
             <p><span>Номер телефону:</span> +48 808 274 032</p>
             <p><span>Електронна пошта:</span> Info@vabrothers.pl</p>
-            <div class="footer-socials">
-                <a href="#" class="social-icon">f</a>
-                <a href="#" class="social-icon">i</a>
-            </div>
         </div>
     </div>
     <div class="footer-bottom">
         &copy; 2026 ESPORTSDB. Всі права захищені.
     </div>
 </footer>
-
 
 </body>
 </html>

@@ -67,137 +67,117 @@
     
 
 <main>
-    <div class="search-container">
+<div class="search-container">
         <h1>Знайди свою команду</h1>
         <p>Швидкий доступ до статистики професійних колективів Dota 2</p>
         
         <div class="search-wrapper">
- <div class="search-box">
-    <input type="text" id="teamSearch" placeholder="Введіть назву команди..." onkeyup="showSuggestions(this.value)" onkeypress="handleKeyPress(event)">
-    
-    <svg class="search-icon" onclick="executeSearch()" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="11" cy="11" r="8"></circle>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-    </svg>
-</div>
+            <div class="search-box">
+                <input type="text" id="teamSearch" placeholder="Пошук команди, турніру, гравця..." 
+                       onkeyup="performSearch()" 
+                       onkeydown="if(event.key === 'Enter') executeSearch()">   
+                <svg class="search-icon" onclick="executeSearch()" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer;">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+            </div>
             <div id="suggestionsBox" class="suggestions-box"></div>
         </div>
         
         <div id="searchMessage" style="color: #ff4f4f; margin-top: 15px; min-height: 20px;"></div>
-        </div>
-            <div id="searchMessage" style="color: #ff4f4f; margin-top: 15px; min-height: 20px;"></div>
-        </div>
-
-        <section class="matches-section">
-            <div class="matches-header">
-                <h2>Матчі дня</h2>
-            </div>
-            
-            <div class="matches-grid">
-                <div class="match-card live">
-                    <div class="match-status">LIVE</div>
-                    <div class="teams-versus">
-                        <div class="team-vs">
-                            <span class="team-name">Team Spirit</span>
-                        </div>
-                        <div class="score-box">
-                            <span class="score-live">1</span>
-                            <span class="vs-text">:</span>
-                            <span class="score-live">0</span>
-                        </div>
-                        <div class="team-vs">
-                            <span class="team-name">Falcons</span>
-                        </div>
-                    </div>
-                    <div class="match-tournament">PGL Wallachia</div>
-                </div>
-
-                <div class="match-card upcoming">
-                    <div class="match-status time">17:00</div>
-                    <div class="teams-versus">
-                        <div class="team-vs">
-                            <span class="team-name">NAVI</span>
-                        </div>
-                        <div class="score-box">
-                            <span class="vs-text">VS</span>
-                        </div>
-                        <div class="team-vs">
-                            <span class="team-name">Team Liquid</span>
-                        </div>
-                    </div>
-                    <div class="match-tournament">DreamLeague S23</div>
-                </div>
-
-                <div class="match-card upcoming">
-                    <div class="match-status time">20:30</div>
-                    <div class="teams-versus">
-                        <div class="team-vs">
-                            <span class="team-name">Gaimin Glad.</span>
-                        </div>
-                        <div class="score-box">
-                            <span class="vs-text">VS</span>
-                        </div>
-                        <div class="team-vs">
-                            <span class="team-name">Tundra</span>
-                        </div>
-                    </div>
-                    <div class="match-tournament">DreamLeague S23</div>
-                </div>
-            </div>
-            <section class="matches-section">
-            <div class="matches-header">
-                <h2>Найкращі команди сезону</h2>
-            </div>
-            
-            <div class="grid">
-                <div class="card">
-                    <h3>Team Falcons</h3>
-                    <p style="color: #b0b0b0;">Рейтинг: Топ-1</p>
-                    <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 78%</p>
-                </div>
-                <div class="card">
-                    <h3>Team Spirit</h3>
-                    <p style="color: #b0b0b0;">Рейтинг: Топ-2</p>
-                    <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 65%</p>
-                </div>
-                <div class="card">
-                    <h3>Xtreme Gaming</h3>
-                    <p style="color: #b0b0b0;">Рейтинг: Топ-3</p>
-                    <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 62%</p>
-                </div>
-            </div>
-        </section>
-
-        <section class="matches-section">
-            <div class="matches-header">
-                <h2>Зіркові гравці</h2>
-            </div>
-            
-            <div class="grid">
-                <div class="card">
-                    <h3>Malr1ne</h3>
-                    <p style="color: #b0b0b0;">Роль: Mid</p>
-                    <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Falcons</p>
-                </div>
-                <div class="card">
-                    <h3>Yatoro</h3>
-                    <p style="color: #b0b0b0;">Роль: Carry</p>
-                    <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Spirit</p>
-                </div>
-                <div class="card">
-                    <h3>Nisha</h3>
-                    <p style="color: #b0b0b0;">Роль: Mid</p>
-                    <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Liquid</p>
-                </div>
-            </div>
-        </section>
-        </section>
-        </main> <script src="js/script.js"></script>x   
-
     </div>
+
+    <section class="matches-section">
+        <div class="matches-header">
+            <h2>Матчі дня</h2>
+        </div>
+        
+        <div class="matches-grid">
+            <div class="match-card live" id="spirit-falcons-match">
+                <div class="match-status">LIVE</div>
+                <div class="teams-versus">
+                    <div class="team-vs"><span class="team-name">Team Spirit</span></div>
+                    <div class="score-box">
+                        <span class="score-live">1</span>
+                        <span class="vs-text">:</span>
+                        <span class="score-live">0</span>
+                    </div>
+                    <div class="team-vs"><span class="team-name">Falcons</span></div>
+                </div>
+                <div class="match-tournament">PGL Wallachia</div>
+            </div>
+
+            <div class="match-card upcoming" id="navi-liquid-match">
+                <div class="match-status time">17:00</div>
+                <div class="teams-versus">
+                    <div class="team-vs"><span class="team-name">NAVI</span></div>
+                    <div class="score-box"><span class="vs-text">VS</span></div>
+                    <div class="team-vs"><span class="team-name">Team Liquid</span></div>
+                </div>
+                <div class="match-tournament">DreamLeague S23</div>
+            </div>
+
+            <div class="match-card upcoming" id="gaimin-tundra-match">
+                <div class="match-status time">20:30</div>
+                <div class="teams-versus">
+                    <div class="team-vs"><span class="team-name">Gaimin Glad.</span></div>
+                    <div class="score-box"><span class="vs-text">VS</span></div>
+                    <div class="team-vs"><span class="team-name">Tundra</span></div>
+                </div>
+                <div class="match-tournament">DreamLeague S23</div>
+            </div>
+        </div>
+    </section> <section class="matches-section">
+        <div class="matches-header">
+            <h2>Найкращі команди сезону</h2>
+        </div>
+        
+        <div class="grid">
+            <div class="card" id="falcons-card">
+                <h3>Team Falcons</h3>
+                <p style="color: #b0b0b0;">Рейтинг: Топ-1</p>
+                <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 78%</p>
+            </div>
+            <div class="card" id="spirit-card">
+                <h3>Team Spirit</h3>
+                <p style="color: #b0b0b0;">Рейтинг: Топ-2</p>
+                <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 65%</p>
+            </div>
+            <div class="card" id="xtreme-card">
+                <h3>Xtreme Gaming</h3>
+                <p style="color: #b0b0b0;">Рейтинг: Топ-3</p>
+                <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 62%</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="matches-section">
+        <div class="matches-header">
+            <h2>Зіркові гравці</h2>
+        </div>
+        
+        <div class="grid">
+            <div class="card" id="malr1ne-card">
+                <h3>Malr1ne</h3>
+                <p style="color: #b0b0b0;">Роль: Mid</p>
+                <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Falcons</p>
+            </div>
+            <div class="card" id="yatoro-card">
+                <h3>Yatoro</h3>
+                <p style="color: #b0b0b0;">Роль: Carry</p>
+                <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Spirit</p>
+            </div>
+            <div class="card" id="nisha-card">
+                <h3>Nisha</h3>
+                <p style="color: #b0b0b0;">Роль: Mid</p>
+                <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Liquid</p>
+            </div>
+        </div>
+    </section>
 </main>
 
-    <script src="js/script.js"></script>
+<script src="js/script.js"></script>
+
 
     
     <footer class="site-footer">
@@ -205,7 +185,7 @@
         <div class="footer-column">
             <h3>USA</h3>
             <p><span>Розташування:</span> Matawan NJ, 07747</p>
-            <p><span>Номер телефону:</span> +1 732 475 3001</p>
+            <p><span>Номер телефону:</span> +1 732 475 3001</p> 
             <p><span>Електронна пошта:</span> Info@vabrothers.eu</p>
         </div>
 

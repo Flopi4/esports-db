@@ -745,25 +745,35 @@ input:focus {
 }
 
 @media (max-width: 768px) {
-    .container {
+    /* 1. Робимо шапку вертикальною */
+    header {
         flex-direction: column;
+        text-align: center;
+        padding: 10px;
     }
 
+    /* 2. Ховаємо навігаційне меню, воно зараз не потрібне */
+    /* Якщо хочеш, щоб воно було, зроби окрему кнопку-бургер пізніше */
     nav {
-        display: none; 
+        display: none !important; 
     }
 
-    .card {
-        width: 100%;
-        margin-bottom: 20px;
+    /* 3. Центруємо логотип */
+    .logo {
+        margin-bottom: 10px;
     }
 
-    h1 {
-        font-size: 1.5rem;
+    /* 4. Забезпечуємо, щоб текст не вилазив за межі */
+    .container {
+        padding-left: 15px !important;
+        padding-right: 15px !important;
+        width: 100% !important;
+        box-sizing: border-box;
     }
-}
 
-img {
-    max-width: 100%;
-    height: auto;
+    /* 5. Робимо картки матчів читабельними */
+    .match-card {
+        width: 90% !important;
+        margin: 10px auto !important; /* Центруємо картки */
+    }
 }
