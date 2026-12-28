@@ -10,6 +10,7 @@
 import os
 import re
 import sqlite3
+import ssl
 import time
 from datetime import date
 from pathlib import Path
@@ -112,9 +113,11 @@ def connect() -> Database:
             "password": os.getenv("MYSQL_PASSWORD", ""),
             "database": os.environ["MYSQL_DATABASE"],
         }
+        # Хмарна база: шифроване з'єднання з перевіркою сертифіката сервера
+        tls = ssl.create_default_context() if os.getenv("MYSQL_SSL") == "1" else None
         try:
             conn = pymysql.connect(
-                **settings, charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor
+                **settings, ssl=tls, charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor
             )
         except pymysql.err.OperationalError as error:
             raise RuntimeError(

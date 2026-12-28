@@ -1,0 +1,30 @@
+# Налаштування для Render: сторінки й API в одному безкоштовному сервісі.
+# Значення з sync: false вводяться в панелі Render і не зберігаються в git.
+services:
+  - type: web
+    name: dotabase
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: dotabase
+    autoDeployTrigger: commit
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: DATA_SOURCE
+        value: opendota
+      - key: MYSQL_SSL
+        value: "1"
+      - key: MYSQL_PORT
+        value: "4000"
+      - key: MYSQL_DATABASE
+        value: dotabase
+      - key: MYSQL_HOST
+        sync: false
+      - key: MYSQL_USER
+        sync: false
+      - key: MYSQL_PASSWORD
+        sync: false

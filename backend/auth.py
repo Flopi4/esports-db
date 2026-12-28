@@ -32,9 +32,9 @@ SESSION_COOKIE = "dotabase_session"
 STATE_COOKIE = "dotabase_login"
 SESSION_DAYS = 30
 
-# Адреси сайту, з яких дозволено працювати з акаунтом. У хмарі: SITE_URL і API_URL у .env
-SITE_URL = os.getenv("SITE_URL", "").rstrip("/")
-API_URL = os.getenv("API_URL", "").rstrip("/")
+# Адреса сайту в хмарі, де сторінки й API працюють разом. Render задає RENDER_EXTERNAL_URL сам.
+# Локально порожня: сторінки відкриває Live Server на порту 5500.
+SITE_URL = (os.getenv("SITE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").rstrip("/")
 SITE_ORIGINS = [SITE_URL] if SITE_URL else ["http://127.0.0.1:5500", "http://localhost:5500"]
 
 router = APIRouter(prefix="/api/auth", tags=["Вхід"])
@@ -43,8 +43,8 @@ router = APIRouter(prefix="/api/auth", tags=["Вхід"])
 def _addresses(request: Request) -> tuple[str, str]:
     """Адреси API і сайту. Локально вони мають той самий хост (127.0.0.1 або localhost), інакше
     браузер не надішле cookie. Чужий Host відхиляємо, щоб нас не змусили перенаправити на інший сайт."""
-    if SITE_URL and API_URL:
-        return API_URL, SITE_URL
+    if SITE_URL:
+        return SITE_URL, SITE_URL
     host = request.url.hostname
     if host not in ("127.0.0.1", "localhost"):
         raise HTTPException(status_code=400, detail="Невідома адреса сервера")

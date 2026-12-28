@@ -2,9 +2,12 @@ import logging
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 import auth
 import db
@@ -145,3 +148,22 @@ def tournament(name: str):
     if data is None:
         raise HTTPException(status_code=404, detail=f"Турнір '{name}' не знайдено")
     return data
+
+
+# ---------------------------------------------------------------- сторінки сайту (лише в хмарі)
+
+SITE_DIR = Path(__file__).resolve().parent.parent
+# Список складено один раз під час запуску: віддаємо тільки ці файли, а не всю папку проєкту,
+# бо поруч лежить backend/ з паролем бази
+PAGES = {page.name: page for page in SITE_DIR.glob("*.html")}
+
+if auth.SITE_URL:
+    for folder in ("css", "js", "img"):
+        app.mount(f"/{folder}", StaticFiles(directory=SITE_DIR / folder), name=folder)
+
+    @app.get("/{page}", include_in_schema=False)
+    @app.get("/", include_in_schema=False)
+    def site_page(page: str = "index.html"):
+        if page not in PAGES:
+            raise HTTPException(status_code=404, detail="Сторінку не знайдено")
+        return FileResponse(PAGES[page])

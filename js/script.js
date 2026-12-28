@@ -3,8 +3,9 @@
 // Під час розробки бекенд працює локально (uvicorn main:app --reload).
 // Коли задеплоїмо в хмару, достатньо змінити лише цей рядок.
 // ============================================================
-// Хост той самий, що й у сторінки (127.0.0.1 або localhost), інакше браузер не надішле cookie входу.
-const API_URL = `http://${window.location.hostname === "localhost" ? "localhost" : "127.0.0.1"}:8000/api`;
+// Локально сторінки відкриває Live Server (порт 5500), а API працює на порту 8000 того самого хоста:
+// з іншим хостом браузер не надішле cookie входу. На хостингу сторінки й API мають одну адресу.
+const API_URL = window.location.port === "5500" ? `http://${window.location.hostname}:8000/api` : "/api";
 
 async function apiGet(path) {
     return apiSend("GET", path);
@@ -27,7 +28,8 @@ function escapeHtml(value) {
 
 const API_ERROR_HTML =
     '<p class="message error">Не вдалося завантажити дані. ' +
-    "Перевірте, що бекенд запущений (uvicorn main:app --reload).</p>";
+    (API_URL === "/api" ? "Спробуйте оновити сторінку за хвилину." : "Перевірте, що бекенд запущений (uvicorn main:app --reload).") +
+    "</p>";
 
 // API віддає дату як РРРР-ММ-ДД, на сторінці показуємо ДД.ММ.РРРР
 function formatDate(iso) {
