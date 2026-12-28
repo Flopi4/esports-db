@@ -72,6 +72,27 @@ window.openDetails = function (teamName) {
     window.location.href = `history.html?team=${encodeURIComponent(teamName)}`;
 };
 
+// Рядок під заголовком: статистика, а для гравця ще й пояснення, чиї це матчі
+function renderHistoryInfo(data) {
+    const info = document.getElementById("historyInfo");
+    if (!info) return;
+
+    const stats = `Матчів: ${data.total} · перемоги: ${data.wins} · нічиї: ${data.draws} · поразки: ${data.losses}`;
+    if (data.kind !== "player") {
+        info.textContent = stats;
+        return;
+    }
+
+    const role = data.role ? ` · роль: ${escapeHtml(data.role)}` : "";
+    info.innerHTML = `
+        Гравець команди <a href="history.html?team=${encodeURIComponent(data.team)}">${escapeHtml(data.team)}</a>${role}<br>
+        Нижче всі матчі цієї команди за рік, а не особиста статистика гравця.<br>${stats}
+    `;
+    const back = document.getElementById("historyBack");
+    back.href = "players.html";
+    back.textContent = "Назад до гравців";
+}
+
 window.renderFullHistory = async function (teamName) {
     const container = document.getElementById("historyContent");
     if (!container) return;
@@ -80,6 +101,7 @@ window.renderFullHistory = async function (teamName) {
 
     try {
         const data = await apiGet(`/entities/${encodeURIComponent(teamName)}/matches`);
+        renderHistoryInfo(data);
         container.innerHTML = data.matches.length > 0
             ? matchesTableHtml(data.matches)
             : "<p style='padding: 20px;'>Дані про матчі за 2026 рік поки відсутні.</p>";
@@ -583,11 +605,12 @@ function teamCardHtml(team) {
 
 function playerCardHtml(player) {
     return `
-        <div class="card">
+        <a class="card" href="history.html?team=${encodeURIComponent(player.nickname)}">
             <h3>${escapeHtml(player.nickname)}</h3>
             ${infoLine("Роль", player.role)}
             ${infoLine("Команда", player.team)}
-        </div>
+            <span class="card-more">Матчі команди &rarr;</span>
+        </a>
     `;
 }
 

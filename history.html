@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Історія матчів | DOTABASE</title>
-    <link rel="stylesheet" href="css/style.css?v=3">
+    <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
     <header>
@@ -21,10 +21,12 @@
     </header>
 
     <main>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 15px;">
             <h1 id="teamTitle" style="color: var(--accent); margin: 0;">Історія матчів</h1>
-            <a href="teams.html" class="btn" style="width: auto; padding: 8px 20px;">Назад до команд</a>
+            <a id="historyBack" href="teams.html" class="btn" style="width: auto; padding: 8px 20px;">Назад до команд</a>
         </div>
+
+        <p id="historyInfo"></p>
 
         <div class="card" style="padding: 0; overflow: hidden;">
             <div id="historyContent">
@@ -32,7 +34,7 @@
         </div>
     </main>
 
-    <script src="js/script.js?v=3"></script>
+    <script src="js/script.js?v=4"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const params = new URLSearchParams(window.location.search);

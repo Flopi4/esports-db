@@ -95,6 +95,33 @@ main { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
     text-align: center;
 }
 
+a.card {
+    color: white;
+    text-decoration: none;
+}
+
+a.card:focus-visible {
+    outline: 2px solid var(--accent);
+}
+
+.card-more {
+    color: var(--soft-blue);
+    font-size: 0.85rem;
+}
+
+#historyInfo:empty { display: none; }
+
+#historyInfo {
+    margin: 0 0 25px;
+    padding: 12px 15px;
+    background: rgba(13, 17, 23, 0.75);
+    border-radius: 8px;
+    color: var(--text-gray);
+    line-height: 1.6;
+}
+
+#historyInfo a { color: var(--accent); }
+
 .card:hover {
     transform: translateY(-10px);
     border-color: #4facfe;
@@ -126,6 +153,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
 .btn {
     background: linear-gradient(135deg, #9d50bb 0%, #4facfe 100%);
     color: #ffffff !important;
+    text-decoration: none;
     border: none;
     border-radius: 25px;
     padding: 12px 20px;
@@ -881,6 +909,17 @@ input:focus {
         font-size: 1.6rem;
         letter-spacing: 1px;
     }
+
+    /* Таблиці матчів: усі колонки мають вміститися на екрані */
+    th, td {
+        padding: 10px 6px;
+        font-size: 12px !important;
+        overflow-wrap: anywhere;
+    }
+
+    th { font-size: 9px !important; white-space: nowrap; }
+
+    td:first-child { white-space: nowrap; }
 
     /* 5. Робимо картки матчів читабельними */
     .match-card {
