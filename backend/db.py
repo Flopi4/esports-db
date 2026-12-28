@@ -463,7 +463,7 @@ def search(query: str, limit: int = 8) -> list[dict]:
         day = date.fromisoformat(str(t["last_day"])).toordinal() if t["last_day"] else 0
         add("tournament", t, t["discipline"], False, day)
 
-    found.sort(key=lambda entry: entry[:3])
+    found.sort(key=lambda entry: (*entry[:3], entry[3]["name"]))  # назва: сталий порядок рівних
     return [entry[3] for entry in found[:limit]]
 
 
