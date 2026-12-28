@@ -485,7 +485,7 @@ async function teamPageHtml() {
         <div class="stats">${stats}</div>
         <div class="layout">
             <div class="stack">
-                ${panelHtml("Матчі", matches)}
+                ${panelHtml("Матчі", matches, allLink(`matches.html?team=${encodeURIComponent(data.team)}`, "Відібрати за умовами"))}
             </div>
             <div class="stack">
                 ${data.roster.length ? panelHtml("Склад", data.roster.map(p => playerRowHtml(p)).join("")) : ""}
@@ -806,7 +806,8 @@ async function playerPageHtml() {
 // ============================================================
 document.addEventListener("DOMContentLoaded", () => {
     fillPage("homeStats", homeStatsHtml);
-    fillPage("homeMatches", async () => panelHtml("Останні матчі", matchListHtml(await apiGet("/matches/recent?limit=12"))));
+    fillPage("homeMatches", async () => panelHtml("Останні матчі", matchListHtml(await apiGet("/matches/recent?limit=12")),
+        allLink("matches.html", "Усі матчі")));
     fillPage("homeTeams", async () => panelHtml("Рейтинг команд",
         teamsTableHtml((await apiGet("/teams")).slice(0, 8)), allLink("teams.html", "Усі команди")));
     fillPage("homeTournaments", async () => panelHtml("Турніри",
@@ -838,10 +839,11 @@ function markMatch(name, query) {
     return `${escapeHtml(name.slice(0, start))}<mark>${escapeHtml(name.slice(start, end))}</mark>${escapeHtml(name.slice(end))}`;
 }
 
-function suggestionHtml(item, index, query) {
+function suggestionHtml(item, index, query, boxId) {
     const kind = SEARCH_KINDS[item.kind];
     return `
-        <a class="suggestion" id="suggestion-${index}" role="option" aria-selected="false" href="${kind.url(item.name)}">
+        <a class="suggestion" id="${boxId}-${index}" role="option" aria-selected="false"
+            data-name="${escapeHtml(item.name)}" href="${kind.url(item.name)}">
             ${item.kind === "tournament" ? '<span class="logo logo-empty">🏆</span>' : logoHtml(item.name, item.logo_url)}
             <span class="suggestion-name">${markMatch(item.name, query)}</span>
             <span class="suggestion-note">${kind.label} · ${escapeHtml(item.note)}</span>
@@ -849,11 +851,9 @@ function suggestionHtml(item, index, query) {
     `;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-    const input = document.getElementById("teamSearch");
-    const box = document.getElementById("suggestionsBox");
-    if (!input || !box) return;
-
+// Поле з підказками. Повертає функцію, що вибирає позначену підказку, а якщо не позначено, то першу.
+// kind: шукати лише "team" або "tournament"; onChoose(назва, посилання) отримує вибране
+function setupSuggestions(input, box, onChoose, kind = "") {
     let timer;
     let shownQuery = null; // запит, для якого зараз показано підказки
     let active = -1;
@@ -873,7 +873,7 @@ document.addEventListener("DOMContentLoaded", () => {
             item.setAttribute("aria-selected", String(i === index));
             if (i === index) item.scrollIntoView({ block: "nearest" });
         });
-        if (index >= 0) input.setAttribute("aria-activedescendant", `suggestion-${index}`);
+        if (index >= 0) input.setAttribute("aria-activedescendant", `${box.id}-${index}`);
         else input.removeAttribute("aria-activedescendant");
     };
 
@@ -891,13 +891,13 @@ document.addEventListener("DOMContentLoaded", () => {
         let results = [];
         let failed = false;
         try {
-            results = (await apiGet(`/search?q=${encodeURIComponent(query)}`)).results;
+            results = (await apiGet(`/search?q=${encodeURIComponent(query)}${kind && `&kind=${kind}`}`)).results;
         } catch (error) {
             failed = true;
         }
         if (input.value.trim() !== query) return; // поки чекали, запит змінився
 
-        if (results.length > 0) box.innerHTML = results.map((item, i) => suggestionHtml(item, i, query)).join("");
+        if (results.length > 0) box.innerHTML = results.map((item, i) => suggestionHtml(item, i, query, box.id)).join("");
         else showMessage(failed ? "Сервер недоступний. Спробуйте пізніше." : "Нічого не знайдено. Перевірте запит.");
         shownQuery = failed ? null : query;
         active = -1;
@@ -906,11 +906,17 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     // Enter або лупа: вибрана підказка, а якщо не вибрано, то перша
-    window.executeSearch = async () => {
+    const chooseBest = async () => {
         if (shownQuery !== input.value.trim()) await load();
         const target = items()[Math.max(active, 0)];
-        if (target && shownQuery) window.location.href = target.href;
-        else input.focus();
+        if (!target || !shownQuery) return false;
+        choose(target);
+        return true;
+    };
+
+    const choose = (item) => {
+        onChoose(item.dataset.name, item.href);
+        setOpen(false);
     };
 
     input.addEventListener("input", () => {
@@ -922,7 +928,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const count = items().length;
         if (e.key === "Enter") {
             e.preventDefault();
-            executeSearch();
+            chooseBest();
         } else if (e.key === "Escape") {
             setOpen(false);
         } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && count > 0) {
@@ -931,9 +937,155 @@ document.addEventListener("DOMContentLoaded", () => {
             setActive(e.key === "ArrowDown" ? (active + 1) % count : (active <= 0 ? count : active) - 1);
         }
     });
-    document.addEventListener("click", (e) => {
-        if (!e.target.closest(".search-wrapper")) setOpen(false);
+    box.addEventListener("mousedown", (e) => e.preventDefault()); // поле не втрачає фокус до вибору
+    box.addEventListener("click", (e) => {
+        const item = e.target.closest(".suggestion");
+        if (!item || e.ctrlKey || e.metaKey || e.shiftKey) return; // Ctrl: відкрити в новій вкладці
+        e.preventDefault();
+        choose(item);
     });
+    document.addEventListener("click", (e) => {
+        if (!input.parentElement.contains(e.target) && !box.contains(e.target)) setOpen(false);
+    });
+    return { chooseBest, close: () => setOpen(false) };
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const input = document.getElementById("teamSearch");
+    const box = document.getElementById("suggestionsBox");
+    if (!input || !box) return;
+    const { chooseBest } = setupSuggestions(input, box, (name, url) => { window.location.href = url; });
+    window.executeSearch = async () => { if (!await chooseBest()) input.focus(); };
+});
+
+// ============================================================
+// Матчі з фільтрами (matches.html). Умови зберігаються в адресі сторінки
+// ============================================================
+const FILTER_KEYS = ["team", "opponent", "tournament", "days", "from", "to", "bo", "result", "level"];
+
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("matchFilters");
+    if (!form) return;
+
+    const summary = document.getElementById("matchSummary");
+    const list = document.getElementById("matchList");
+    const toggle = document.getElementById("filtersToggle");
+    const fields = form.elements;
+    const filters = Object.fromEntries(new URLSearchParams(window.location.search));
+    let matches = [];
+    let request = 0; // відповіді на застарілі запити пропускаємо
+
+    // Поля показують те, що у filters
+    const showFields = () => {
+        for (const key of ["team", "opponent", "tournament", "from", "to", "bo", "result", "level"]) {
+            fields[key].value = filters[key] || "";
+        }
+        fields.period.value = filters.days || (filters.from || filters.to ? "custom" : "");
+        showState();
+    };
+    const showState = () => {
+        document.getElementById("customDates").hidden = fields.period.value !== "custom";
+        fields.opponent.disabled = fields.result.disabled = !filters.team;
+        fields.opponent.placeholder = filters.team ? "Будь-який" : "Спершу виберіть команду";
+        const count = ["team", "opponent", "tournament", "bo", "result", "level"].filter(key => filters[key]).length
+            + (filters.days || filters.from || filters.to ? 1 : 0);
+        toggle.textContent = count ? `Фільтри: ${count}` : "Фільтри";
+        document.getElementById("resetFilters").disabled = count === 0;
+    };
+
+    const apiQuery = () => {
+        const query = new URLSearchParams({ offset: matches.length });
+        for (const key of ["team", "opponent", "tournament", "from", "to", "result"]) {
+            if (filters[key]) query.set(key, filters[key]);
+        }
+        if (filters.days) query.set("from", new Date(Date.now() - filters.days * 86400000).toISOString().slice(0, 10));
+        if (filters.bo) query.set("best_of", filters.bo);
+        if (filters.level) query.set("featured", "true");
+        return query;
+    };
+
+    const load = async (more = false) => {
+        const current = ++request;
+        if (!more) matches = [];
+        try {
+            const data = await apiGet(`/matches?${apiQuery()}`);
+            if (current !== request) return;
+            // Вибрана команда завжди ліворуч
+            matches.push(...data.matches.map(m => m.team2.toLowerCase() !== filters.team?.toLowerCase() ? m : {
+                ...m, team1: m.team2, team2: m.team1, logo1: m.logo2, logo2: m.logo1, score1: m.score2, score2: m.score1,
+            }));
+            summary.innerHTML = statHtml(number(data.total), `${plural(data.total, "матч", "матчі", "матчів")} знайдено`)
+                + (filters.team && !filters.result && data.total ? statHtml(percent(data.wins, data.total), `вінрейт ${escapeHtml(shortName(filters.team))}`, barHtml(data))
+                    + statHtml(`<span class="win">${data.wins}</span> – ${data.draws} – <span class="loss">${data.losses}</span>`,
+                        "перемоги, нічиї, поразки") : "");
+            list.innerHTML = panelHtml("Матчі", data.total ? matchListHtml(matches) : messageHtml("За цими умовами матчів немає."))
+                + (matches.length < data.total ? '<button class="btn ghost" type="button" id="moreFound">Показати ще</button>' : "");
+        } catch (error) {
+            if (current !== request) return;
+            summary.innerHTML = "";
+            list.innerHTML = {
+                "API 404": messageHtml("Такої команди немає в базі. Виберіть назву з підказок."),
+                "API 422": messageHtml("Перевірте умови: одна з них має неправильне значення."),
+            }[error.message] || API_ERROR_HTML;
+            if (!["API 404", "API 422"].includes(error.message)) console.error(error);
+        }
+    };
+
+    const apply = () => {
+        if (!filters.team) delete filters.opponent, delete filters.result;
+        const query = new URLSearchParams(FILTER_KEYS.filter(key => filters[key]).map(key => [key, filters[key]]));
+        window.history.replaceState(null, "", query.size ? `?${query}` : window.location.pathname);
+        load();
+    };
+
+    for (const [key, kind] of [["team", "team"], ["opponent", "team"], ["tournament", "tournament"]]) {
+        const input = fields[key];
+        const choose = (name) => {
+            filters[key] = input.value = name;
+            apply();
+            showFields();
+        };
+        const suggestions = setupSuggestions(input, document.getElementById(`${key}Suggestions`), choose, kind);
+        // Назву ввели, але підказку не вибрали: беремо найкращий збіг
+        input.addEventListener("change", async () => {
+            const text = input.value.trim();
+            if (text === (filters[key] || "")) return;
+            if (!text || !await suggestions.chooseBest()) choose(text);
+            suggestions.close();
+        });
+    }
+    for (const key of ["bo", "result", "level", "from", "to"]) {
+        fields[key].addEventListener("change", () => {
+            filters[key] = fields[key].value;
+            showState();
+            apply();
+        });
+    }
+    fields.period.addEventListener("change", () => {
+        const period = fields.period.value;
+        filters.days = period === "custom" ? "" : period;
+        filters.from = filters.to = "";
+        fields.from.value = fields.to.value = "";
+        showState();
+        apply();
+    });
+    form.addEventListener("submit", (e) => e.preventDefault());
+    document.getElementById("resetFilters").addEventListener("click", () => {
+        for (const key of FILTER_KEYS) delete filters[key];
+        showFields();
+        apply();
+    });
+    toggle.addEventListener("click", () => {
+        toggle.setAttribute("aria-expanded", String(form.classList.toggle("open")));
+    });
+    list.addEventListener("click", (e) => {
+        if (e.target.id !== "moreFound") return;
+        e.target.disabled = true;
+        load(true);
+    });
+
+    showFields();
+    load();
 });
 
 // ============================================================

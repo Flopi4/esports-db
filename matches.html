@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Інформаційна база даних професійного кіберспорту: команди, гравці та турніри 2026 року.">
+    <meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
+    <meta name="author" content="Процака Максим">
+    <title>Матчі | DOTABASE</title>
+    <link rel="stylesheet" href="css/style.css?v=15">
+</head>
+<body>
+    <header class="navbar">
+        <nav class="navbar-inner">
+            <a class="logo-link" href="index.html">
+                <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke-width="6" style="stroke: var(--accent); fill: rgba(var(--accent-rgb), 0.25);"/>
+                    <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="30" fill="#ffffff" text-anchor="middle">DB</text>
+                </svg>
+                <div>DOTA<span>BASE</span></div>
+            </a>
+            <ul class="nav-links">
+                <li><a href="index.html">Головна</a></li>
+                <li><a href="matches.html" class="active">Матчі</a></li>
+                <li><a href="tournaments.html">Турніри</a></li>
+                <li><a href="teams.html">Команди</a></li>
+                <li><a href="players.html">Гравці</a></li>
+                <li><a href="contact.html">Контакти</a></li>
+            </ul>
+            <div class="search-wrapper">
+                <div class="search-box">
+                    <input type="text" id="teamSearch" placeholder="Команда, гравець, турнір"
+                           autocomplete="off" spellcheck="false" maxlength="50" role="combobox"
+                           aria-label="Пошук" aria-expanded="false" aria-controls="suggestionsBox" aria-autocomplete="list">
+                    <button class="search-icon" type="button" onclick="executeSearch()" aria-label="Знайти">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                    </button>
+                </div>
+                <div id="suggestionsBox" class="suggestions-box" role="listbox"></div>
+            </div>
+            <a class="user-link" id="userLink" href="profile.html">Профіль</a>
+        </nav>
+    </header>
+
+    <main>
+        <div class="page-head">
+            <h1>Матчі</h1>
+            <span class="muted">Професійна Dota 2 з січня 2026 року</span>
+        </div>
+        <button class="btn ghost filters-toggle" type="button" id="filtersToggle" aria-expanded="false" aria-controls="matchFilters">Фільтри</button>
+        <form class="match-filters" id="matchFilters" aria-label="Фільтри матчів">
+            <div class="field suggest">
+                <label for="team">Команда</label>
+                <input type="text" id="team" name="team" placeholder="Будь-яка" autocomplete="off" spellcheck="false"
+                       maxlength="100" role="combobox" aria-expanded="false" aria-controls="teamSuggestions" aria-autocomplete="list">
+                <div id="teamSuggestions" class="suggestions-box" role="listbox"></div>
+            </div>
+            <div class="field suggest">
+                <label for="opponent">Суперник</label>
+                <input type="text" id="opponent" name="opponent" placeholder="Будь-який" autocomplete="off" spellcheck="false"
+                       maxlength="100" role="combobox" aria-expanded="false" aria-controls="opponentSuggestions" aria-autocomplete="list">
+                <div id="opponentSuggestions" class="suggestions-box" role="listbox"></div>
+            </div>
+            <div class="field suggest">
+                <label for="tournament">Турнір</label>
+                <input type="text" id="tournament" name="tournament" placeholder="Будь-який" autocomplete="off" spellcheck="false"
+                       maxlength="100" role="combobox" aria-expanded="false" aria-controls="tournamentSuggestions" aria-autocomplete="list">
+                <div id="tournamentSuggestions" class="suggestions-box" role="listbox"></div>
+            </div>
+            <div class="field">
+                <label for="period">Період</label>
+                <select id="period" name="period">
+                    <option value="">Увесь час</option>
+                    <option value="7">Останні 7 днів</option>
+                    <option value="30">Останні 30 днів</option>
+                    <option value="custom">Свої дати</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="bo">Формат</label>
+                <select id="bo" name="bo">
+                    <option value="">Будь-який</option>
+                    <option value="1">Bo1</option>
+                    <option value="2">Bo2</option>
+                    <option value="3">Bo3</option>
+                    <option value="5">Bo5</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="result">Результат</label>
+                <select id="result" name="result">
+                    <option value="">Будь-який</option>
+                    <option value="win">Перемога</option>
+                    <option value="loss">Поразка</option>
+                    <option value="draw">Нічия</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="level">Рівень</label>
+                <select id="level" name="level">
+                    <option value="">Усі команди</option>
+                    <option value="top">За участю провідних</option>
+                </select>
+            </div>
+            <div class="field">
+                <button class="btn ghost" type="button" id="resetFilters">Скинути</button>
+            </div>
+            <div class="date-range" id="customDates" hidden>
+                <div class="field"><label for="from">Від</label><input type="date" id="from" name="from"></div>
+                <div class="field"><label for="to">До</label><input type="date" id="to" name="to"></div>
+            </div>
+        </form>
+        <div class="stats" id="matchSummary"></div>
+        <div id="matchList"><p class="message">Завантаження...</p></div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <span>&copy; 2026 DOTABASE</span>
+            <span>Львів, Україна</span>
+            <a href="https://github.com/Flopi4" target="_blank" rel="noopener">github.com/Flopi4</a>
+            <nav class="footer-links" aria-label="Додаткова навігація">
+                <a href="about.html">Про проєкт</a>
+                <a href="contact.html">Контакти</a>
+            </nav>
+        </div>
+    </footer>
+
+    <script src="js/script.js?v=13"></script>
+</body>
+</html>

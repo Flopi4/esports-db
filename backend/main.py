@@ -2,7 +2,9 @@ import logging
 import threading
 import time
 from contextlib import asynccontextmanager
+from datetime import date
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -116,6 +118,27 @@ def players():
 
 # ---------------------------------------------------------------- матчі та пошук
 
+@app.get("/api/matches", summary="Матчі за умовами, найновіші першими")
+def find_matches(
+    team: str | None = Query(None, max_length=200),
+    opponent: str | None = Query(None, max_length=200, description="Лише разом із team"),
+    tournament: str | None = Query(None, max_length=200),
+    date_from: date | None = Query(None, alias="from"),
+    date_to: date | None = Query(None, alias="to"),
+    best_of: int | None = Query(None, ge=1, le=5),
+    result: Literal["win", "loss", "draw"] | None = Query(None, description="Для team, лише разом із нею"),
+    featured: bool = Query(False, description="Лише матчі за участю провідних команд"),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=1_000_000),
+):
+    if (opponent or result) and not team:
+        raise HTTPException(status_code=422, detail="opponent і result потребують team")
+    try:
+        return db.find_matches(team, opponent, tournament, date_from, date_to, best_of, result, featured, limit, offset)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=f"Команду '{error}' не знайдено") from None
+
+
 @app.get("/api/matches/recent", summary="Останні матчі провідних команд")
 def recent_matches(limit: int = Query(6, ge=1, le=50)):
     return db.recent_matches(limit)
@@ -135,8 +158,11 @@ def entity_matches(name: str):
 
 
 @app.get("/api/search", summary="Пошук команд, гравців і турнірів")
-def search(q: str = Query(..., min_length=1, max_length=50)):
-    return {"query": q, "results": db.search(q)}
+def search(
+    q: str = Query(..., min_length=1, max_length=50),
+    kind: Literal["team", "tournament"] | None = Query(None, description="Шукати лише команди або турніри"),
+):
+    return {"query": q, "results": db.search(q, kind=kind)}
 
 
 # ---------------------------------------------------------------- турніри

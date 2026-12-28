@@ -268,7 +268,7 @@ def _roster(conn: Database, team_id: int) -> list[dict]:
     )
 
 
-def _matches_list(conn: Database, where: str, params: dict, limit: int) -> list[dict]:
+def _matches_list(conn: Database, where: str, params: dict, limit: int, offset: int = 0) -> list[dict]:
     """Матчі з назвами обох команд, найновіші першими."""
     rows = conn.fetchall(
         f"""
@@ -279,9 +279,9 @@ def _matches_list(conn: Database, where: str, params: dict, limit: int) -> list[
         JOIN teams b ON b.id = m.team2_id
         {where}
         ORDER BY m.played_on DESC, m.started_at DESC, m.id DESC
-        LIMIT :limit
+        LIMIT :limit OFFSET :offset
         """,
-        {**params, "limit": limit},
+        {**params, "limit": limit, "offset": offset},
     )
     return [
         {"date": str(r.pop("played_on")), "has_page": r.pop("tournament_id") is not None, **r} for r in rows
@@ -293,6 +293,59 @@ def recent_matches(limit: int = 6) -> list[dict]:
     conn = connect()
     try:
         return _matches_list(conn, "WHERE a.featured = 1 OR b.featured = 1", {}, limit)
+    finally:
+        conn.close()
+
+
+def find_matches(
+    team: str | None = None, opponent: str | None = None, tournament: str | None = None,
+    date_from: date | None = None, date_to: date | None = None, best_of: int | None = None,
+    result: str | None = None, featured: bool = False, limit: int = 50, offset: int = 0,
+) -> dict:
+    """Матчі за умовами. opponent і result рахуються відносно team. LookupError, якщо команди немає."""
+    where, params = ["1 = 1"], {}
+    conn = connect()
+    try:
+        for key, name in (("team", team), ("opponent", opponent)):
+            if name:
+                row = conn.fetchone("SELECT id FROM teams WHERE name = :name", {"name": name})
+                if row is None:
+                    raise LookupError(name)
+                params[key] = row["id"]
+                where.append(f"(m.team1_id = :{key} OR m.team2_id = :{key})")
+        for condition, key, value in (
+            ("m.tournament = :tournament", "tournament", tournament),
+            ("m.played_on >= :date_from", "date_from", date_from and date_from.isoformat()),
+            ("m.played_on <= :date_to", "date_to", date_to and date_to.isoformat()),
+            ("m.best_of = :best_of", "best_of", best_of),
+        ):
+            if value:
+                where.append(condition)
+                params[key] = value
+        if featured:
+            where.append("(a.featured = 1 OR b.featured = 1)")
+
+        outcomes = {
+            "win": "((m.team1_id = :team AND m.score1 > m.score2) OR (m.team2_id = :team AND m.score2 > m.score1))",
+            "loss": "((m.team1_id = :team AND m.score1 < m.score2) OR (m.team2_id = :team AND m.score2 < m.score1))",
+            "draw": "(m.score1 = m.score2)",
+        }
+        if result:
+            where.append(outcomes[result])
+        counts = "COUNT(*) AS total"
+        if team:
+            for column, key in (("wins", "win"), ("draws", "draw"), ("losses", "loss")):
+                counts += f", COALESCE(SUM(CASE WHEN {outcomes[key]} THEN 1 ELSE 0 END), 0) AS {column}"
+
+        condition = "WHERE " + " AND ".join(where)
+        summary = conn.fetchone(
+            f"SELECT {counts} FROM matches m JOIN teams a ON a.id = m.team1_id "
+            f"JOIN teams b ON b.id = m.team2_id {condition}", params
+        )
+        return {
+            **{key: int(value) for key, value in summary.items()},
+            "matches": _matches_list(conn, condition, params, limit, offset),
+        }
     finally:
         conn.close()
 
@@ -481,9 +534,10 @@ def _search_rank(query: str, name: str, tag: str | None = None) -> int | None:
     return 3 if len(query) >= 3 and query in name else None
 
 
-def search(query: str, limit: int = 8) -> list[dict]:
+def search(query: str, limit: int = 8, kind: str | None = None) -> list[dict]:
     """Пошук команд, гравців і турнірів без урахування регістру.
-    Спершу точніші збіги, серед однакових провідні команди та ті, що мають більше матчів."""
+    Спершу точніші збіги, серед однакових провідні команди та ті, що мають більше матчів.
+    kind="team" або "tournament" шукає лише їх (для турнірів тоді потрібні ті, чиї матчі є в базі)."""
     q = " ".join(query.lower().split())
     if not q:
         return []
@@ -494,11 +548,13 @@ def search(query: str, limit: int = 8) -> list[dict]:
             "SELECT t.name, t.tag, t.logo_url, t.featured, COUNT(r.match_id) AS matches "
             "FROM teams t LEFT JOIN team_results r ON r.team_id = t.id "
             "GROUP BY t.id, t.name, t.tag, t.logo_url, t.featured"
-        )
+        ) if kind in (None, "team") else []
         players = conn.fetchall(
             "SELECT p.nickname AS name, t.name AS team, COALESCE(p.avatar_url, t.logo_url) AS logo_url FROM players p JOIN teams t ON t.id = p.team_id"
-        )
-        tournaments = conn.fetchall(
+        ) if kind is None else []
+        tournaments = [] if kind == "team" else conn.fetchall(
+            "SELECT tournament AS name, 'Dota 2' AS discipline, MAX(played_on) AS last_day "
+            "FROM matches GROUP BY tournament" if kind == "tournament" else
             "SELECT t.name, t.discipline, MAX(m.played_on) AS last_day FROM tournaments t "
             "LEFT JOIN matches m ON m.tournament_id = t.id GROUP BY t.id, t.name, t.discipline"
         )
