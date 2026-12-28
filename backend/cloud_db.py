@@ -13,6 +13,7 @@
 import getpass
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -30,17 +31,30 @@ TABLES = ["teams", "players", "tournaments", "matches", "match_maps", "prize_pla
 TEST_USER = 1  # такого Steam ID не існує
 
 
+def read_password() -> str:
+    """Питає пароль, доки не отримає хоч щось. Сам пароль не показує, лише кількість символів."""
+    print("Встав пароль бази правою кнопкою миші й натисни Enter (на екрані нічого не з'явиться).")
+    while True:
+        text = getpass.getpass("PASSWORD: ")
+        # Термінал може додати до вставленого службові символи, а Ctrl+V прийти як один такий символ
+        text = re.sub(r"\x1b\[\d+~", "", text)
+        password = "".join(c for c in text if c.isprintable()).strip()
+        if password:
+            print(f"Отримано символів: {len(password)} (пароль від TiDB має 16).")
+            return password
+        print("Нічого не вставилося. Спробуй правою кнопкою миші або Shift+Insert.")
+
+
 def ask() -> dict[str, str]:
     if len(sys.argv) == 3:
-        print("Встав пароль бази і натисни Enter (символи на екрані не з'являються).")
-        return dict(zip(KEYS, [sys.argv[1], "4000", sys.argv[2], getpass.getpass("PASSWORD: ").strip(), NAME, "1"]))
+        return dict(zip(KEYS, [sys.argv[1], "4000", sys.argv[2], read_password(), NAME, "1"]))
     print("Дані є на сторінці бази в TiDB Cloud, кнопка Connect. Пароль на екрані не з'являється.")
     print("HOST це адреса бази, а не сайту. Вона закінчується на tidbcloud.com")
     while not (host := input("HOST: ").strip()).endswith("tidbcloud.com") or "/" in host:
         print("  Не схоже на адресу бази. Скопіюйте рядок HOST із вікна Connect.")
     port = input("PORT (Enter = 4000): ").strip() or "4000"
     user = input("USERNAME: ").strip()
-    password = getpass.getpass("PASSWORD: ").strip()
+    password = read_password()
     return dict(zip(KEYS, [host, port, user, password, NAME, "1"]))
 
 
@@ -208,7 +222,15 @@ def main() -> None:
         sys.exit("Це адреса локальної бази, а потрібна хмарна.")
 
     try:
-        create_database(cloud)
+        while True:
+            try:
+                create_database(cloud)
+                break
+            except pymysql.err.OperationalError as error:
+                if known or error.args[0] != 1045:
+                    raise
+                print("Пароль не підійшов. Скопіюй його ще раз або створи новий кнопкою Reset Password. Вийти: Ctrl+C.")
+                cloud["MYSQL_PASSWORD"] = read_password()
     except (pymysql.err.MySQLError, OSError) as error:
         hint = "Перевірте HOST, USERNAME (разом із префіксом) і PASSWORD."
         if known:
