@@ -24,13 +24,16 @@ import seed
 
 DB_PATH = BASE_DIR / "esportsdb.sqlite"
 USE_MYSQL = bool(os.getenv("MYSQL_DATABASE"))
+# opendota: реальні матчі (sync_opendota.py), demo: вигадані дані з data/*.json
+DATA_SOURCE = os.getenv("DATA_SOURCE") or ("opendota" if USE_MYSQL else "demo")
 SCHEMA_PATH = BASE_DIR / ("schema_mysql.sql" if USE_MYSQL else "schema.sql")
 
 # Збільшуй це число, коли змінюєш схему
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # Порядок видалення таблиць (спершу ті, що посилаються на інші)
-_DROP_ORDER = ["bracket_matches", "prize_places", "tournaments", "matches", "players", "teams", "schema_version"]
+_DROP_ORDER = ["sync_state", "bracket_matches", "prize_places", "match_maps", "matches", "tournaments",
+               "players", "teams", "schema_version"]
 
 _NAMED_PARAM = re.compile(r":(\w+)")
 
@@ -79,7 +82,7 @@ class Database:
                 cursor.execute(statement)
 
     def drop_all_tables(self) -> None:
-        """Видаляє лише таблиці EsportsDB (інші таблиці в тій самій базі не чіпає)."""
+        """Видаляє лише таблиці DOTABASE (інші таблиці в тій самій базі не чіпає)."""
         self.execute("DROP VIEW IF EXISTS team_results")
         for table in _DROP_ORDER:
             self.execute(f"DROP TABLE IF EXISTS {table}")
@@ -123,8 +126,9 @@ def connect() -> Database:
     return Database(conn, mysql=False)
 
 
-def rebuild_db() -> dict:
-    """Створює схему і наповнює даними з нуля. Повертає звіт про міграцію.
+def rebuild_db() -> dict | None:
+    """Створює схему з нуля. Демо-дані заливає одразу (і повертає звіт), а для OpenDota
+    лишає таблиці порожніми: їх наповнює sync_opendota.py.
     Версію схеми записуємо останньою: якщо наповнення впаде посередині, наступний запуск почне заново."""
     if not USE_MYSQL:
         DB_PATH.unlink(missing_ok=True)
@@ -134,7 +138,7 @@ def rebuild_db() -> dict:
         if USE_MYSQL:
             conn.drop_all_tables()
         conn.run_script(SCHEMA_PATH.read_text(encoding="utf-8"))
-        report = seed.populate(conn)
+        report = seed.populate(conn) if DATA_SOURCE == "demo" else None
         conn.execute("INSERT INTO schema_version (version) VALUES (:v)", {"v": SCHEMA_VERSION})
         conn.commit()
         return report
@@ -182,7 +186,7 @@ SELECT r.played_on, r.tournament, t.name AS opponent, r.score_for, r.score_again
 FROM team_results r
 JOIN teams t ON t.id = r.opponent_id
 WHERE r.team_id = :team_id
-ORDER BY r.played_on DESC, r.match_id DESC
+ORDER BY r.played_on DESC, r.started_at DESC, r.match_id DESC
 """
 
 
@@ -205,11 +209,47 @@ def _matches(conn: Database, team_id: int) -> list[dict]:
     ]
 
 
+def _matches_list(conn: Database, where: str, params: dict, limit: int) -> list[dict]:
+    """Матчі з назвами обох команд, найновіші першими."""
+    rows = conn.fetchall(
+        f"""
+        SELECT m.played_on, m.tournament, a.name AS team1, b.name AS team2, m.score1, m.score2, m.best_of
+        FROM matches m
+        JOIN teams a ON a.id = m.team1_id
+        JOIN teams b ON b.id = m.team2_id
+        {where}
+        ORDER BY m.played_on DESC, m.started_at DESC, m.id DESC
+        LIMIT :limit
+        """,
+        {**params, "limit": limit},
+    )
+    return [{"date": str(r.pop("played_on")), **r} for r in rows]
+
+
+def recent_matches(limit: int = 6) -> list[dict]:
+    """Останні матчі, у яких грала хоча б одна провідна команда."""
+    conn = connect()
+    try:
+        return _matches_list(conn, "WHERE a.featured = 1 OR b.featured = 1", {}, limit)
+    finally:
+        conn.close()
+
+
+def status() -> dict:
+    """Звідки дані і коли їх востаннє оновлено (Unix-час)."""
+    conn = connect()
+    try:
+        row = conn.fetchone("SELECT value FROM sync_state WHERE name = 'last_sync'")
+        return {"source": DATA_SOURCE, "last_sync": int(row["value"]) if row else None}
+    finally:
+        conn.close()
+
+
 def list_entities() -> list[str]:
     """Назви всіх команд, потім нікнейми всіх гравців (для пошуку)."""
     conn = connect()
     try:
-        teams = [r["name"] for r in conn.fetchall("SELECT name FROM teams ORDER BY id")]
+        teams = [r["name"] for r in conn.fetchall("SELECT name FROM teams ORDER BY featured DESC, id")]
         players = [r["nickname"] for r in conn.fetchall("SELECT nickname FROM players ORDER BY id")]
         return teams + players
     finally:
@@ -244,7 +284,11 @@ def entity_matches(name: str) -> dict | None:
 def list_teams() -> list[dict]:
     conn = connect()
     try:
-        return conn.fetchall("SELECT name, region, status FROM teams ORDER BY id")
+        teams = conn.fetchall(
+            "SELECT id, name, region, status, logo_url, rating FROM teams "
+            "WHERE featured = 1 ORDER BY COALESCE(rating, 0) DESC, id"
+        )
+        return [{**{k: v for k, v in t.items() if k != "id"}, **_stats(conn, t["id"])} for t in teams]
     finally:
         conn.close()
 
@@ -271,7 +315,8 @@ def list_players() -> list[dict]:
     try:
         return conn.fetchall(
             "SELECT p.nickname, p.role, t.name AS team "
-            "FROM players p JOIN teams t ON t.id = p.team_id ORDER BY p.id"
+            "FROM players p JOIN teams t ON t.id = p.team_id "
+            "ORDER BY COALESCE(t.rating, 0) DESC, p.id"
         )
     finally:
         conn.close()
@@ -291,6 +336,7 @@ def ranking(min_matches: int = 3) -> list[dict]:
                          / COUNT(*), 1) AS winrate
             FROM team_results r
             JOIN teams t ON t.id = r.team_id
+            WHERE t.featured = 1
             GROUP BY t.id, t.name
             HAVING COUNT(*) >= :min_matches
             ORDER BY winrate DESC, played DESC, t.name
@@ -315,10 +361,20 @@ def search(query: str, limit: int = 10) -> list[str]:
     if not q:
         return []
 
+    conn = connect()
+    try:
+        # скорочення з OpenDota: "navi" знаходить Natus Vincere
+        tags = {
+            r["name"]: r["tag"].lower()
+            for r in conn.fetchall("SELECT name, tag FROM teams WHERE tag IS NOT NULL AND featured = 1")
+        }
+    finally:
+        conn.close()
+
     ranked = []
     for name in list_entities():
         low = name.lower()
-        if low == q:
+        if low == q or tags.get(name) == q:
             ranked.append((0, name))
         elif low.startswith(q):
             ranked.append((1, name))
@@ -330,10 +386,28 @@ def search(query: str, limit: int = 10) -> list[str]:
 
 # ---------------------------------------------------------------- турніри
 
-def list_tournaments() -> list[dict]:
+def list_tournaments(limit: int = 24) -> list[dict]:
+    """Демо: усі турніри. OpenDota: останні турніри, де провідні команди зіграли хоча б 5 матчів."""
     conn = connect()
     try:
-        return conn.fetchall("SELECT name, discipline, location, prize FROM tournaments ORDER BY id")
+        if DATA_SOURCE == "demo":
+            return conn.fetchall("SELECT name, discipline, location, prize FROM tournaments ORDER BY id")
+        rows = conn.fetchall(
+            """
+            SELECT t.name, t.discipline, t.location, t.prize,
+                   COUNT(*) AS matches, MIN(m.played_on) AS first_day, MAX(m.played_on) AS last_day
+            FROM tournaments t
+            JOIN matches m ON m.tournament_id = t.id
+            JOIN teams a ON a.id = m.team1_id
+            JOIN teams b ON b.id = m.team2_id
+            GROUP BY t.id, t.name, t.discipline, t.location, t.prize
+            HAVING SUM(CASE WHEN a.featured = 1 OR b.featured = 1 THEN 1 ELSE 0 END) >= 5
+            ORDER BY last_day DESC, matches DESC
+            LIMIT :limit
+            """,
+            {"limit": limit},
+        )
+        return [{**r, "first_day": str(r["first_day"]), "last_day": str(r["last_day"])} for r in rows]
     finally:
         conn.close()
 
@@ -390,6 +464,7 @@ def get_tournament(name: str) -> dict | None:
         return {
             "name": t["name"], "discipline": t["discipline"], "location": t["location"],
             "prize": t["prize"], "distribution": distribution, "bracket": bracket or None,
+            "matches": _matches_list(conn, "WHERE m.tournament_id = :id", {"id": t["id"]}, 200),
         }
     finally:
         conn.close()
@@ -398,7 +473,11 @@ def get_tournament(name: str) -> dict | None:
 if __name__ == "__main__":
     # python db.py  ->  перестворити таблиці з нуля (дані буде втрачено) і показати звіт
     print("База:", "MySQL" if USE_MYSQL else "SQLite")
+    if input("Усі таблиці сайту буде видалено і створено заново. Продовжити? (так/ні): ").strip().lower() != "так":
+        raise SystemExit("Скасовано.")
     report = rebuild_db()
+    if report is None:
+        raise SystemExit("Таблиці порожні. Завантажте матчі: py.exe sync_opendota.py")
     print(f'Рядків у вихідних даних: {report["source_rows"]}')
     print(f'Унікальних матчів:       {report["unique_matches"]}')
     print(f'Дублікатів злито:        {report["duplicates_merged"]}')
