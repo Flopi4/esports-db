@@ -191,71 +191,8 @@
 <main>
     <section class="tournaments-section">
         <h1 class="section-title">Кіберспортивні турніри 2026</h1>
-        <div class="tournaments-grid">
-
-            <div class="card tournament-card live-tournament">
-                <div class="tournament-status status-live">Проходить зараз</div>
-                <h3>BetBoom Dacha Belgrade 2026</h3>
-                <p><span>Дисципліна:</span> Dota 2</p>
-                <p><span>Призовий фонд:</span> $1,000,000</p>
-                <p><span>Локація:</span> Белград, Сербія</p>
-                <button class="btn" onclick="openTournamentModal('BetBoom Dacha Belgrade 2026')">Детальніше</button>
-            </div>
-
-            <div class="card tournament-card">
-                <div class="tournament-status status-upcoming">Травень 2026</div>
-                <h3>PGL Wallachia Season 3</h3>
-                <p><span>Дисципліна:</span> Dota 2</p>
-                <p><span>Призовий фонд:</span> $1,000,000</p>
-                <p><span>Локація:</span> Бухарест, Румунія</p>
-                <button class="btn" onclick="openTournamentModal('PGL Wallachia Season 3')">Детальніше</button>
-            </div>
-
-            <div class="card tournament-card">
-                <div class="tournament-status status-upcoming">Червень 2026</div>
-                <h3>DreamLeague Season 25</h3>
-                <p><span>Дисципліна:</span> Dota 2</p>
-                <p><span>Призовий фонд:</span> $1,000,000</p>
-                <p><span>Локація:</span> Онлайн (Європа)</p>
-                <button class="btn" onclick="openTournamentModal('DreamLeague Season 25')">Детальніше</button>
-            </div>
-
-            <div class="card tournament-card major-tournament">
-                <div class="tournament-status status-major">Липень 2026</div>
-                <h3>Riyadh Masters 2026</h3>
-                <p><span>Дисципліна:</span> Dota 2</p>
-                <p><span>Призовий фонд:</span> $2,000,000</p>
-                <p><span>Локація:</span> Ер-Ріяд, Саудівська Аравія</p>
-                <button class="btn" onclick="openTournamentModal('Riyadh Masters 2026')">Детальніше</button>
-            </div>
-
-            <div class="card tournament-card">
-                <div class="tournament-status status-upcoming">Вересень 2026</div>
-                <h3>PGL Major Copenhagen</h3>
-                <p><span>Дисципліна:</span> CS2</p>
-                <p><span>Призовий фонд:</span> $1,250,000</p>
-                <p><span>Локація:</span> Копенгаген, Данія</p>
-                <button class="btn" onclick="openTournamentModal('PGL Major Copenhagen')">Детальніше</button>
-            </div>
-
-            <div class="card tournament-card Aegis-tournament">
-                <div class="tournament-status status-ti">Жовтень 2026</div>
-                <h3>The International 2026</h3>
-                <p><span>Дисципліна:</span> Dota 2</p>
-                <p><span>Призовий фонд:</span> $3,000,000+</p>
-                <p><span>Локація:</span> Буде оголошено</p>
-                <button class="btn" onclick="openTournamentModal('The International 2026')">Детальніше</button>
-            </div>
-
-            <div class="card tournament-card">
-                <div class="tournament-status status-upcoming">Грудень 2026</div>
-                <h3>ESL One Bangkok 2026</h3>
-                <p><span>Дисципліна:</span> Dota 2</p>
-                <p><span>Призовий фонд:</span> $1,000,000</p>
-                <p><span>Локація:</span> Бангкок, Таїланд</p>
-                <button class="btn" onclick="openTournamentModal('ESL One Bangkok 2026')">Детальніше</button>
-            </div>
-
+        <div class="grid" id="tournamentsGrid">
+            <p style="color: #b0b0b0;">Завантаження...</p>
         </div>
     </section>
 </main>
@@ -273,9 +210,11 @@
         <div id="tourPanelInfo" class="tab-panel active">
             <div style="background: #161b22; padding: 15px; border-radius: 8px; border: 1px solid #30363d; margin-bottom: 20px;">
                 <p style="margin-bottom: 8px;"><strong>Дисципліна:</strong> <span id="modalDiscipline">Dota 2</span></p>
-                <p style="margin-bottom: 8px;"><strong>Локація:</strong> <span id="modalLocation">-</span></p>
-                <p style="margin-bottom: 8px;"><strong>Загальний призовий фонд:</strong> <span id="modalPrize" style="color: #00f2fe; font-weight: bold;">-</span></p>
+                <p id="rowLocation" style="margin-bottom: 8px;"><strong>Локація:</strong> <span id="modalLocation">-</span></p>
+                <p id="rowPrize" style="margin-bottom: 8px;"><strong>Загальний призовий фонд:</strong> <span id="modalPrize" style="color: #00f2fe; font-weight: bold;">-</span></p>
             </div>
+            <div id="tournamentMatches"></div>
+            <div id="prizeSection">
             <h3>Розподіл призових місць та учасники</h3>
             <table class="prize-table">
                 <thead>
@@ -285,9 +224,9 @@
                         <th>Команда</th>
                     </tr>
                 </thead>
-                <tbody id="modalPrizeTableBody">
-                    </tbody>
+                <tbody id="modalPrizeTableBody"></tbody>
             </table>
+            </div>
         </div>
 
         <div id="tourPanelBracket" class="tab-panel">

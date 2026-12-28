@@ -135,6 +135,7 @@
             margin-right: 10px;
         }
         .badge-win { background: rgba(0, 255, 0, 0.15); color: #00ff00; }
+        .badge-draw { background: rgba(139, 148, 158, 0.15); color: #b0b0b0; }
         .badge-loss { background: rgba(255, 68, 68, 0.15); color: #ff4444; }
     </style>
 </head>
@@ -163,148 +164,10 @@
 
     <main>
         <h1 style="color: var(--accent); margin-bottom: 10px;">Професійні команди Dota 2</h1>
-        <p style="color: var(--text-gray); margin-bottom: 30px;">Актуальний список провідних організацій світової сцени та їх турнірні гілки</p>
+        <p style="color: var(--text-gray); margin-bottom: 30px;">Провідні команди світової сцени: матчі, статистика й рейтинг</p>
 
-        <div class="grid">
-            <div class="card">
-                <h3 style="color: var(--accent);">Team Falcons</h3>
-                <p><strong>Регіон:</strong> MENA</p>
-                <p>Статус: Топ-1 ESL Ranking</p>
-                <button class="btn" onclick="openTeamModal('Team Falcons')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Team Spirit</h3>
-                <p><strong>Регіон:</strong> EEU</p>
-                <p>Статус: Дворазові чемпіони TI</p>
-                <button class="btn" onclick="openTeamModal('Team Spirit')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Natus Vincere</h3>
-                <p><strong>Регіон:</strong> UA / EEU</p>
-                <p>Статус: Легендарна організація</p>
-                <button class="btn" onclick="openTeamModal('NAVI')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Team Liquid</h3>
-                <p><strong>Регіон:</strong> WEU</p>
-                <p>Статус: Чемпіони Elite League</p>
-                <button class="btn" onclick="openTeamModal('Team Liquid')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Gaimin Gladiators</h3>
-                <p><strong>Регіон:</strong> WEU</p>
-                <p>Статус: Домінанти мажорів 2023</p>
-                <button class="btn" onclick="openTeamModal('Gaimin Gladiators')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Tundra Esports</h3>
-                <p><strong>Регіон:</strong> WEU</p>
-                <p>Статус: Топ 1 по ESL ранкед дота</p>
-                <button class="btn" onclick="openTeamModal('Tundra Esports')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">BetBoom Team</h3>
-                <p><strong>Регіон:</strong> EEU</p>
-                <p>Статус: Топ-регіональна команда</p>
-                <button class="btn" onclick="openTeamModal('BetBoom Team')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Xtreme Gaming</h3>
-                <p><strong>Регіон:</strong> China</p>
-                <p>Статус: Топ-1 Китаю (Ame)</p>
-                <button class="btn" onclick="openTeamModal('Xtreme Gaming')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Aurora Gaming</h3>
-                <p><strong>Регіон:</strong> SEA</p>
-                <p>Статус: Лідер Південно-Східної Азії</p>
-                <button class="btn" onclick="openTeamModal('Aurora Gaming')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">OG</h3>
-                <p><strong>Регіон:</strong> WEU</p>
-                <p>Статус: Єдина команда з двома TI поспіль</p>
-                <button class="btn" onclick="openTeamModal('OG')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Nigma Galaxy</h3>
-                <p><strong>Регіон:</strong> MENA</p>
-                <p>Статус: Команда KuroKy</p>
-                <button class="btn" onclick="openTeamModal('Nigma Galaxy')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">PARIVISION</h3>
-                <p><strong>Регіон:</strong> EEU</p>
-                <p>Статус: Новий конкурентний склад</p>
-                <button class="btn" onclick="openTeamModal('PARIVISION')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Virtus.pro</h3>
-                <p><strong>Регіон:</strong> EEU</p>
-                <p>Статус: Постійний учасник тир-1 сцени</p>
-                <button class="btn" onclick="openTeamModal('Virtus.pro')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Team Waska</h3>
-                <p><strong>Регіон:</strong> SA</p>
-                <p>Статус: Представники Південної Америки</p>
-                <button class="btn" onclick="openTeamModal('Team Waska')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">MOUZ</h3>
-                <p><strong>Регіон:</strong> WEU</p>
-                <p>Статус: Молодий європейський склад</p>
-                <button class="btn" onclick="openTeamModal('MOUZ')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Heroic</h3>
-                <p><strong>Регіон:</strong> SA</p>
-                <p>Статус: Новий тег у Dota 2</p>
-                <button class="btn" onclick="openTeamModal('Heroic')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">GamerLegion</h3>
-                <p><strong>Регіон:</strong> WEU</p>
-                <p>Статус: Амбітна організація</p>
-                <button class="btn" onclick="openTeamModal('GamerLegion')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Execration</h3>
-                <p><strong>Регіон:</strong> SEA</p>
-                <p>Статус: Досвідчений філіппінський тег</p>
-                <button class="btn" onclick="openTeamModal('Execration')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Vici Gaming</h3>
-                <p><strong>Регіон:</strong> China</p>
-                <p>Статус: Класичний китайський тег</p>
-                <button class="btn" onclick="openTeamModal('Vici Gaming')">Статистика</button>
-            </div>
-
-            <div class="card">
-                <h3 style="color: var(--accent);">Yakult Brothers</h3>
-                <p><strong>Регіон:</strong> China</p>
-                <p>Статус: Нова назва складу Invictus Gaming</p>
-                <button class="btn" onclick="openTeamModal('Yakult Brothers')">Статистика</button>
-            </div>
+        <div class="grid" id="teamsGrid">
+            <p style="color: #b0b0b0;">Завантаження...</p>
         </div>
     </main>
 
@@ -322,6 +185,7 @@
                 <div style="margin-bottom: 20px; font-size: 16px;">
                     <span>Всього матчів: <strong id="statTotalGames" style="color:#fff;">0</strong></span> | 
                     <span class="stat-badge badge-win">Перемоги: <span id="statWins">0</span></span>
+                    <span class="stat-badge badge-draw">Нічиї: <span id="statDraws">0</span></span>
                     <span class="stat-badge badge-loss">Поразки: <span id="statLosses">0</span></span>
                 </div>
                 <div id="modalMatchesTableContainer">

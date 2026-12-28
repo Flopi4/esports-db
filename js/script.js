@@ -227,6 +227,8 @@ document.addEventListener("DOMContentLoaded", () => {
 // ============================================================
 // Модалка команди (teams.html)
 // ============================================================
+const MODAL_MATCHES = 15; // решта на сторінці історії
+
 window.openTeamModal = async function (teamName) {
     const modal = document.getElementById("teamStatsModal");
     const modalTitle = document.getElementById("modalTeamName");
@@ -240,17 +242,25 @@ window.openTeamModal = async function (teamName) {
     document.getElementById("statWins").textContent = "0";
     document.getElementById("statLosses").textContent = "0";
 
+    document.getElementById("statDraws").textContent = "0";
     renderTeamBrackets(teamName);
     switchModalTab("stats");
     modal.classList.add("active");
 
     try {
         const data = await apiGet(`/entities/${encodeURIComponent(teamName)}/matches`);
+        if (modalTitle.textContent !== teamName) return; // уже відкрили іншу команду
         document.getElementById("statTotalGames").textContent = data.total;
+        document.getElementById("statDraws").textContent = data.draws;
         document.getElementById("statWins").textContent = data.wins;
         document.getElementById("statLosses").textContent = data.losses;
-        tableContainer.innerHTML = data.matches.length > 0
-            ? matchesTableHtml(data.matches)
+        const shown = data.matches.slice(0, MODAL_MATCHES);
+        tableContainer.innerHTML = shown.length > 0
+            ? matchesTableHtml(shown) + (data.matches.length > shown.length
+                ? `<p style="text-align: center; margin-top: 15px;">
+                       <a href="history.html?team=${encodeURIComponent(teamName)}" style="color: var(--accent);">
+                           Уся історія: ${data.matches.length} матчів</a></p>`
+                : "")
             : "<p style='color: var(--text-gray);'>Матчів не знайдено.</p>";
     } catch (error) {
         tableContainer.innerHTML = error.message === "API 404"
@@ -284,10 +294,15 @@ async function renderTeamBrackets(teamName) {
     const message = (text) => `<p style="color: var(--text-gray);">${text}</p>`;
     container.innerHTML = message("Завантаження...");
 
+    const tab = document.querySelectorAll("#teamStatsModal .tab-btn")[1];
+    tab.style.display = "none"; // вкладку показуємо, лише якщо для команди є сітка
+
     let html;
+    let hasBrackets = false;
     try {
         const brackets = await apiGet(`/teams/${encodeURIComponent(teamName)}/brackets`);
-        html = brackets.length > 0
+        hasBrackets = brackets.length > 0;
+        html = hasBrackets
             ? brackets.map(item => teamBracketHtml(item, teamName)).join("")
             : message("У базі немає сіток плей-оф за участю цієї команди.");
     } catch (error) {
@@ -297,6 +312,7 @@ async function renderTeamBrackets(teamName) {
     // Поки чекали відповідь, користувач міг відкрити іншу команду
     if (document.getElementById("modalTeamName").textContent === teamName) {
         container.innerHTML = html;
+        tab.style.display = hasBrackets ? "" : "none";
     }
 }
 
@@ -343,6 +359,26 @@ window.addEventListener("click", (e) => {
 // ============================================================
 // Модалка турніру (tournaments.html)
 // ============================================================
+function tournamentMatchesHtml(matches) {
+    if (matches.length === 0) return "";
+    return `
+        <h3>Матчі</h3>
+        <table>
+            <thead><tr><th>Дата</th><th>Команда 1</th><th style="text-align: center;">Рахунок</th><th>Команда 2</th></tr></thead>
+            <tbody>
+                ${matches.map(m => `
+                    <tr>
+                        <td style="color: var(--text-gray); font-size: 13px;">${escapeHtml(formatDate(m.date))}</td>
+                        <td style="${m.score1 > m.score2 ? "color: #00ff00;" : ""}">${escapeHtml(m.team1)}</td>
+                        <td style="text-align: center; font-weight: bold; white-space: nowrap;">${m.score1}:${m.score2}</td>
+                        <td style="${m.score2 > m.score1 ? "color: #00ff00;" : ""}">${escapeHtml(m.team2)}</td>
+                    </tr>
+                `).join("")}
+            </tbody>
+        </table>
+    `;
+}
+
 window.openTournamentModal = async function (tournamentName) {
     const modal = document.getElementById("tournamentModal");
     if (!modal) return;
@@ -359,6 +395,14 @@ window.openTournamentModal = async function (tournamentName) {
     document.getElementById("modalDiscipline").textContent = data.discipline;
     document.getElementById("modalLocation").textContent = data.location;
     document.getElementById("modalPrize").textContent = data.prize;
+
+    // OpenDota не має місця, призових і сіток: порожні блоки ховаємо
+    const show = (element, visible) => { element.style.display = visible ? "" : "none"; };
+    show(document.getElementById("rowLocation"), data.location);
+    show(document.getElementById("rowPrize"), data.prize);
+    show(document.getElementById("prizeSection"), data.distribution.length > 0);
+    show(document.querySelectorAll("#tournamentModal .tab-btn")[1], data.bracket);
+    document.getElementById("tournamentMatches").innerHTML = tournamentMatchesHtml(data.matches);
 
     document.getElementById("modalPrizeTableBody").innerHTML = data.distribution.map((d, index) => `
         <tr>
@@ -439,24 +483,131 @@ window.addEventListener("click", (e) => {
 });
 
 // ============================================================
-// Найкращі команди (index.html): справжній рейтинг з API
+// Картки з API: головна, команди, гравці, турніри
 // ============================================================
-async function loadTopTeams() {
-    const container = document.getElementById("topTeams");
+// Заповнює контейнер, якщо він є на цій сторінці
+async function fillFromApi(containerId, path, toHtml) {
+    const container = document.getElementById(containerId);
     if (!container) return;
-
     try {
-        const teams = await apiGet("/teams/ranking?min_matches=5");
-        container.innerHTML = teams.slice(0, 3).map((team, index) => `
-            <div class="card">
-                <h3>${escapeHtml(team.name)}</h3>
-                <p style="color: #b0b0b0;">Рейтинг: Топ-${index + 1} · ${team.played} матчів</p>
-                <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: ${team.winrate}%</p>
-            </div>
-        `).join("");
+        container.innerHTML = toHtml(await apiGet(path)) || "<p>Даних поки немає.</p>";
     } catch (error) {
         container.innerHTML = API_ERROR_HTML;
     }
 }
 
-document.addEventListener("DOMContentLoaded", loadTopTeams);
+const winrate = (team) => team.total > 0 ? `${(100 * team.wins / team.total).toFixed(1)}%` : "немає матчів";
+
+const infoLine = (label, value) => value
+    ? `<p><span style="color: var(--text-gray);">${label}:</span> ${escapeHtml(value)}</p>`
+    : "";
+
+const logoHtml = (team) => /^https:\/\//.test(team.logo_url || "")
+    ? `<img class="team-logo" src="${escapeHtml(team.logo_url)}" alt="" loading="lazy" onerror="this.remove()">`
+    : "";
+
+function teamCardHtml(team) {
+    return `
+        <div class="card">
+            ${logoHtml(team)}
+            <h3 style="color: var(--accent);">${escapeHtml(team.name)}</h3>
+            ${infoLine("Регіон", team.region)}
+            ${infoLine("Статус", team.status)}
+            ${infoLine("Рейтинг OpenDota", team.rating && Math.round(team.rating))}
+            ${infoLine("Матчів", team.total)}
+            ${infoLine("Вінрейт", winrate(team))}
+            <button class="btn" data-team="${escapeHtml(team.name)}">Детальніше</button>
+        </div>
+    `;
+}
+
+function playerCardHtml(player) {
+    return `
+        <div class="card">
+            <h3>${escapeHtml(player.nickname)}</h3>
+            ${infoLine("Роль", player.role)}
+            ${infoLine("Команда", player.team)}
+        </div>
+    `;
+}
+
+function tournamentCardHtml(t) {
+    const dates = t.first_day && `${formatDate(t.first_day)} – ${formatDate(t.last_day)}`;
+    return `
+        <div class="card">
+            <h3>${escapeHtml(t.name)}</h3>
+            ${infoLine("Дисципліна", t.discipline)}
+            ${infoLine("Дати матчів", dates)}
+            ${infoLine("Матчів", t.matches)}
+            ${infoLine("Призовий фонд", t.prize)}
+            ${infoLine("Локація", t.location)}
+            <button class="btn" data-tournament="${escapeHtml(t.name)}">Детальніше</button>
+        </div>
+    `;
+}
+
+function recentMatchHtml(m) {
+    return `
+        <div class="match-card upcoming">
+            <div class="match-status time">${escapeHtml(formatDate(m.date))}</div>
+            <div class="teams-versus" style="margin-top: 35px;">
+                <div class="team-vs"><span class="team-name">${escapeHtml(m.team1)}</span></div>
+                <div class="score-box"><span class="team-name">${m.score1} : ${m.score2}</span></div>
+                <div class="team-vs"><span class="team-name">${escapeHtml(m.team2)}</span></div>
+            </div>
+            <div class="match-tournament">${escapeHtml(m.tournament)}</div>
+        </div>
+    `;
+}
+
+// Головна: три перші команди і склад лідера
+async function loadTopTeams() {
+    const container = document.getElementById("topTeams");
+    if (!container) return;
+
+    const roster = document.getElementById("topRoster");
+    try {
+        const teams = await apiGet("/teams");
+        container.innerHTML = teams.slice(0, 3).map(teamCardHtml).join("");
+        const leader = await apiGet(`/teams/${encodeURIComponent(teams[0].name)}`);
+        document.getElementById("topRosterTitle").textContent = `Склад лідера: ${leader.name}`;
+        roster.innerHTML = leader.roster.map(p => playerCardHtml({ ...p, team: leader.name })).join("");
+    } catch (error) {
+        container.innerHTML = API_ERROR_HTML;
+        roster.innerHTML = "";
+    }
+}
+
+async function loadDataStatus() {
+    const box = document.getElementById("dataStatus");
+    if (!box) return;
+    try {
+        const { source, last_sync } = await apiGet("/status");
+        box.textContent = source === "demo"
+            ? "Демонстраційні дані"
+            : `OpenDota · оновлено ${last_sync
+                ? new Date(last_sync * 1000).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" })
+                : "ще не було"}`;
+    } catch (error) {
+        box.textContent = "";
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadTopTeams();
+    loadDataStatus();
+    fillFromApi("recentMatches", "/matches/recent?limit=6", list => list.map(recentMatchHtml).join(""));
+    fillFromApi("teamsGrid", "/teams", list => list.map(teamCardHtml).join(""));
+    fillFromApi("playersGrid", "/players", list => list.map(playerCardHtml).join(""));
+    fillFromApi("tournamentsGrid", "/tournaments", list => list.map(tournamentCardHtml).join(""));
+});
+
+// Кнопки «Детальніше»: на сторінці команд відкривають модалку, на головній історію матчів
+document.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-team], [data-tournament]");
+    if (!button) return;
+    const { team, tournament } = button.dataset;
+    if (tournament) openTournamentModal(tournament);
+    else if (document.getElementById("teamStatsModal")) openTeamModal(team);
+    else openDetails(team);
+});

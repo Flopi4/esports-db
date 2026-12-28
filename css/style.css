@@ -109,6 +109,19 @@ main { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
     margin-bottom: 15px;
 }
 
+.team-logo {
+    height: 56px;
+    max-width: 120px;
+    margin: 0 auto 10px;
+    object-fit: contain;
+}
+
+.card p { margin: 6px 0; }
+
+/* відступ від тексту навіть у найвищій картці ряду */
+.card .btn { margin-top: auto; }
+.card p:last-of-type { margin-bottom: 18px; }
+
 /* Кнопки з ефектом наведення */
 .btn {
     background: linear-gradient(135deg, #9d50bb 0%, #4facfe 100%);

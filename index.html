@@ -88,47 +88,18 @@
 
     <section class="matches-section">
         <div class="matches-header">
-            <h2>Матчі дня</h2>
+            <h2>Останні матчі</h2>
+            <span class="live-indicator-global" id="dataStatus"></span>
         </div>
         
-        <div class="matches-grid">
-            <div class="match-card live" id="spirit-falcons-match">
-                <div class="match-status">LIVE</div>
-                <div class="teams-versus">
-                    <div class="team-vs"><span class="team-name">Team Spirit</span></div>
-                    <div class="score-box">
-                        <span class="score-live">1</span>
-                        <span class="vs-text">:</span>
-                        <span class="score-live">0</span>
-                    </div>
-                    <div class="team-vs"><span class="team-name">Falcons</span></div>
-                </div>
-                <div class="match-tournament">PGL Wallachia</div>
-            </div>
-
-            <div class="match-card upcoming" id="navi-liquid-match">
-                <div class="match-status time">17:00</div>
-                <div class="teams-versus">
-                    <div class="team-vs"><span class="team-name">NAVI</span></div>
-                    <div class="score-box"><span class="vs-text">VS</span></div>
-                    <div class="team-vs"><span class="team-name">Team Liquid</span></div>
-                </div>
-                <div class="match-tournament">DreamLeague S23</div>
-            </div>
-
-            <div class="match-card upcoming" id="gaimin-tundra-match">
-                <div class="match-status time">20:30</div>
-                <div class="teams-versus">
-                    <div class="team-vs"><span class="team-name">Gaimin Glad.</span></div>
-                    <div class="score-box"><span class="vs-text">VS</span></div>
-                    <div class="team-vs"><span class="team-name">Tundra</span></div>
-                </div>
-                <div class="match-tournament">DreamLeague S23</div>
-            </div>
+        <div class="matches-grid" id="recentMatches">
+            <p style="color: #b0b0b0;">Завантаження...</p>
         </div>
-    </section> <section class="matches-section">
+    </section>
+
+    <section class="matches-section">
         <div class="matches-header">
-            <h2>Найкращі команди сезону</h2>
+            <h2>Найкращі команди</h2>
         </div>
         
         <div class="grid" id="topTeams">
@@ -138,25 +109,11 @@
 
     <section class="matches-section">
         <div class="matches-header">
-            <h2>Зіркові гравці</h2>
+            <h2 id="topRosterTitle">Склад лідера</h2>
         </div>
         
-        <div class="grid">
-            <div class="card" id="malr1ne-card">
-                <h3>Malr1ne</h3>
-                <p style="color: #b0b0b0;">Роль: Mid</p>
-                <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Falcons</p>
-            </div>
-            <div class="card" id="yatoro-card">
-                <h3>Yatoro</h3>
-                <p style="color: #b0b0b0;">Роль: Carry</p>
-                <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Spirit</p>
-            </div>
-            <div class="card" id="nisha-card">
-                <h3>Nisha</h3>
-                <p style="color: #b0b0b0;">Роль: Mid</p>
-                <p style="color: var(--accent-purple); font-weight: bold; margin-top: 10px;">Team Liquid</p>
-            </div>
+        <div class="grid" id="topRoster">
+            <p style="color: #b0b0b0;">Завантаження...</p>
         </div>
     </section>
 </main>
