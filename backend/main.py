@@ -1,21 +1,48 @@
+import logging
+import threading
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 import db
+import sync_opendota
+
+log = logging.getLogger("uvicorn.error")
+SYNC_EVERY = 15 * 60  # секунд між оновленнями з OpenDota
+
+
+def _sync_loop(stop: threading.Event) -> None:
+    """Фонове оновлення. Помилка (наприклад, немає інтернету) не зупиняє сайт: пробуємо наступного разу."""
+    pause = 5
+    while not stop.wait(pause):
+        try:
+            wait_left = (db.status()["last_sync"] or 0) + SYNC_EVERY - time.time()
+            if wait_left <= 0:
+                added = sync_opendota.sync(log=lambda text: None)
+                log.info("OpenDota: оновлено, нових карт %d", added)
+                wait_left = SYNC_EVERY
+            pause = wait_left
+        except Exception as error:
+            log.warning("OpenDota: оновити не вдалося (%s), наступна спроба за 5 хвилин", error)
+            pause = 300
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.init_db()  # створить базу при першому запуску або перестворить, якщо змінилась схема
+    db.init_db()  # створить таблиці при першому запуску
+    stop = threading.Event()
+    if db.DATA_SOURCE == "opendota":
+        threading.Thread(target=_sync_loop, args=(stop,), daemon=True).start()
     yield
+    stop.set()
 
 
 app = FastAPI(
     title="DOTABASE API",
     description="API для сайту DOTABASE: команди, гравці, матчі, рейтинг, турніри, пошук.",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
@@ -32,6 +59,11 @@ app.add_middleware(
 @app.get("/api/health", summary="Перевірка, що API працює")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/status", summary="Джерело даних і час останнього оновлення")
+def status():
+    return db.status()
 
 
 # ---------------------------------------------------------------- команди
@@ -71,6 +103,11 @@ def players():
 
 
 # ---------------------------------------------------------------- матчі та пошук
+
+@app.get("/api/matches/recent", summary="Останні матчі провідних команд")
+def recent_matches(limit: int = Query(6, ge=1, le=50)):
+    return db.recent_matches(limit)
+
 
 @app.get("/api/entities", summary="Назви всіх команд і гравців")
 def entities():
