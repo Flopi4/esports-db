@@ -61,7 +61,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/api/status", summary="Джерело даних і час останнього оновлення")
+@app.get("/api/status", summary="Джерело даних, час оновлення, кількість записів")
 def status():
     return db.status()
 
@@ -114,7 +114,7 @@ def entities():
     return db.list_entities()
 
 
-@app.get("/api/entities/{name}/matches", summary="Матчі команди або гравця + статистика")
+@app.get("/api/entities/{name}/matches", summary="Команда або гравець: статистика, склад, матчі")
 def entity_matches(name: str):
     data = db.entity_matches(name)
     if data is None:
@@ -134,7 +134,7 @@ def tournaments():
     return db.list_tournaments()
 
 
-@app.get("/api/tournaments/{name}", summary="Деталі турніру: призові та сітка")
+@app.get("/api/tournaments/{name}", summary="Турнір: матчі, призові та сітка")
 def tournament(name: str):
     data = db.get_tournament(name)
     if data is None:

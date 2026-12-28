@@ -1,184 +1,24 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Інформаційна база даних професійного кіберспорту: команди, гравці та турніри 2026 року.">
     <meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
     <meta name="author" content="Процака Максим">
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Турніри | DOTABASE</title>
-    <link rel="stylesheet" href="css/style.css?v=8">
-    <style>
-        /* Стилі для модального вікна турнірів та турнірної сітки */
-        .modal {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.85);
-            backdrop-filter: blur(5px);
-            z-index: 1000;
-            justify-content: center;
-            align-items: center;
-        }
-        .modal.active {
-            display: flex;
-        }
-        .modal-content {
-            background: var(--surface);
-            border: 2px solid var(--accent);
-            box-shadow: 0 0 25px rgba(var(--accent-rgb), 0.4);
-            border-radius: 12px;
-            width: 95%;
-            max-width: 900px;
-            max-height: 85vh;
-            overflow-y: auto;
-            position: relative;
-            padding: 25px;
-            color: #ffffff;
-        }
-        .close-modal {
-            position: absolute;
-            top: 15px;
-            right: 20px;
-            font-size: 30px;
-            color: var(--text-gray);
-            cursor: pointer;
-            transition: color 0.3s;
-        }
-        .close-modal:hover {
-            color: var(--loss);
-        }
-        .modal-tabs {
-            display: flex;
-            gap: 10px;
-            border-bottom: 1px solid var(--surface-2);
-            margin-bottom: 20px;
-            padding-bottom: 10px;
-        }
-        .tab-btn {
-            background: transparent;
-            border: none;
-            color: var(--text-gray);
-            padding: 10px 20px;
-            font-size: 16px;
-            font-weight: bold;
-            cursor: pointer;
-            border-radius: 6px;
-            transition: all 0.3s;
-        }
-        .tab-btn.active {
-            background: rgba(var(--accent-rgb), 0.1);
-            color: var(--accent);
-            border: 1px solid var(--accent);
-        }
-        .tab-panel {
-            display: none;
-        }
-        .tab-panel.active {
-            display: block;
-        }
-
-        /* Стилі для професійної турнірної сітки (Bracket) */
-        .bracket-scroll {
-            overflow-x: auto;
-            padding: 10px 0;
-        }
-        .bracket-wrapper {
-            display: flex;
-            align-items: center;
-            gap: 20px;
-            min-width: 750px;
-            background: var(--surface-2);
-            padding: 20px;
-            border-radius: 8px;
-            border: 1px solid var(--line);
-        }
-        .bracket-round {
-            display: flex;
-            flex-direction: column;
-            justify-content: space-around;
-            gap: 30px;
-            flex: 1;
-        }
-        .round-title {
-            font-size: 12px;
-            color: var(--text-gray);
-            text-transform: uppercase;
-            text-align: center;
-            margin-bottom: 8px;
-            letter-spacing: 1px;
-            font-weight: bold;
-        }
-        .bracket-match {
-            background: var(--surface-2);
-            border-radius: 6px;
-            border: 1px solid var(--line);
-            padding: 6px;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
-        }
-        .bracket-team {
-            display: flex;
-            justify-content: space-between;
-            padding: 6px 10px;
-            font-size: 13px;
-            border-radius: 4px;
-            color: #c9d1d9;
-        }
-        .bracket-team.winner {
-            color: var(--win);
-            font-weight: bold;
-            background: rgba(var(--win-rgb), 0.05);
-        }
-        .bracket-team span:last-child {
-            font-weight: bold;
-            background: rgba(255,255,255,0.05);
-            padding: 0 6px;
-            border-radius: 3px;
-        }
-        .bracket-divider {
-            color: var(--line);
-            font-weight: bold;
-            font-size: 18px;
-        }
-
-        /* Стилі для таблиці розподілу призових */
-        .prize-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 15px;
-        }
-        .prize-table th, .prize-table td {
-            padding: 10px;
-            text-align: left;
-            border-bottom: 1px solid var(--surface-2);
-        }
-        .prize-table th {
-            color: var(--text-gray);
-        }
-        .place-1 { color: #ffd700; font-weight: bold; }
-        .place-2 { color: #c0c0c0; font-weight: bold; }
-        .place-3 { color: #cd7f32; font-weight: bold; }
-    </style>
+    <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
-<header>
-        <nav class="navbar">
-            <div class="logo" style="display: flex; align-items: center; gap: 10px; cursor: pointer;" onclick="window.location.href='index.html'">
-                <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke-width="6" style="stroke: var(--accent); fill: rgba(var(--accent-rgb), 0.1);"/>
-                    <path d="M50 15 L80 27 V50 C80 68 50 82 50 82 C50 82 20 68 20 50 V27 L50 15 Z" fill-opacity="0.3" style="fill: var(--accent);"/>
-                    <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="28" fill="#ffffff" text-anchor="middle">DB</text>
+    <header class="navbar">
+        <nav class="navbar-inner">
+            <a class="logo-link" href="index.html">
+                <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke-width="6" style="stroke: var(--accent); fill: rgba(var(--accent-rgb), 0.25);"/>
+                    <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="30" fill="#ffffff" text-anchor="middle">DB</text>
                 </svg>
-                <div style="font-size: 24px; font-weight: bold; color: white; letter-spacing: 1px;">
-                    DOTA<span style="color: var(--accent); text-shadow: 0 0 10px rgba(var(--accent-rgb),0.5);">BASE</span>
-                </div>
-            </div>
+                <div>DOTA<span>BASE</span></div>
+            </a>
             <ul class="nav-links">
                 <li><a href="index.html">Головна</a></li>
                 <li><a href="tournaments.html" class="active">Турніри</a></li>
@@ -186,84 +26,38 @@
                 <li><a href="players.html">Гравці</a></li>
                 <li><a href="contact.html">Контакти</a></li>
             </ul>
+            <div class="search-wrapper">
+                <div class="search-box">
+                    <input type="text" id="teamSearch" placeholder="Команда, гравець, турнір"
+                           autocomplete="off" spellcheck="false" maxlength="50" role="combobox"
+                           aria-label="Пошук" aria-expanded="false" aria-controls="suggestionsBox" aria-autocomplete="list">
+                    <button class="search-icon" type="button" onclick="executeSearch()" aria-label="Знайти">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                    </button>
+                </div>
+                <div id="suggestionsBox" class="suggestions-box" role="listbox"></div>
+            </div>
         </nav>
     </header>
-<main>
-    <section class="tournaments-section">
-        <h1 class="section-title">Кіберспортивні турніри 2026</h1>
-        <div class="grid" id="tournamentsGrid">
-            <p style="color: var(--text-gray);">Завантаження...</p>
-        </div>
-    </section>
-</main>
 
-<div id="tournamentModal" class="modal">
-    <div class="modal-content">
-        <span class="close-modal" onclick="closeTournamentModal()">&times;</span>
-        <h2 id="modalTournamentName" style="color: var(--accent); margin-bottom: 15px;">Назва Турніру</h2>
-        
-        <div class="modal-tabs">
-            <button class="tab-btn active" onclick="switchTournamentTab('info')">Інформація про турнір</button>
-            <button class="tab-btn" onclick="switchTournamentTab('bracket')">Турнірна сітка (Play-off)</button>
-        </div>
-
-        <div id="tourPanelInfo" class="tab-panel active">
-            <div style="background: var(--surface-2); padding: 15px; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 20px;">
-                <p style="margin-bottom: 8px;"><strong>Дисципліна:</strong> <span id="modalDiscipline">Dota 2</span></p>
-                <p id="rowLocation" style="margin-bottom: 8px;"><strong>Локація:</strong> <span id="modalLocation">-</span></p>
-                <p id="rowPrize" style="margin-bottom: 8px;"><strong>Загальний призовий фонд:</strong> <span id="modalPrize" style="color: var(--accent); font-weight: bold;">-</span></p>
-            </div>
-            <div id="tournamentMatches"></div>
-            <div id="prizeSection">
-            <h3>Розподіл призових місць та учасники</h3>
-            <table class="prize-table">
-                <thead>
-                    <tr>
-                        <th>Місце</th>
-                        <th>Призові</th>
-                        <th>Команда</th>
-                    </tr>
-                </thead>
-                <tbody id="modalPrizeTableBody"></tbody>
-            </table>
-            </div>
-        </div>
-
-        <div id="tourPanelBracket" class="tab-panel">
-            <p style="color: var(--text-gray); margin-bottom: 15px; font-size: 14px;">Стадія навилітання (сітка Play-off):</p>
-            <div class="bracket-scroll">
-                <div class="bracket-wrapper" id="modalTournamentBracket">
-                    </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<script src="js/script.js?v=5"></script>
+    <main>
+        <div id="tournamentsPage"><p class="message">Завантаження...</p></div>
+    </main>
 
     <footer class="site-footer">
-        <div class="footer-container">
-            <div class="footer-column highlight">
-                <h3>Контакти</h3>
-                <p><span>Розташування:</span> Львів, Україна</p>
-                <p><span>GitHub:</span> <a href="https://github.com/Flopi4" target="_blank" rel="noopener">github.com/Flopi4</a></p>
-            </div>
-            <div class="footer-column">
-                <h3>Навігація</h3>
-                <ul class="footer-links">
-                    <li><a href="index.html">Головна</a></li>
-                    <li><a href="tournaments.html">Турніри</a></li>
-                    <li><a href="teams.html">Команди</a></li>
-                    <li><a href="players.html">Гравці</a></li>
-                    <li><a href="about.html">Про проєкт</a></li>
-                    <li><a href="contact.html">Контакти</a></li>
-                </ul>
-            </div>
-        </div>
-        <div class="footer-bottom">
-            &copy; 2026 DOTABASE. Всі права захищені.
+        <div class="footer-inner">
+            <span>&copy; 2026 DOTABASE</span>
+            <span>Львів, Україна</span>
+            <a href="https://github.com/Flopi4" target="_blank" rel="noopener">github.com/Flopi4</a>
+            <nav class="footer-links" aria-label="Додаткова навігація">
+                <a href="about.html">Про проєкт</a>
+                <a href="contact.html">Контакти</a>
+            </nav>
         </div>
     </footer>
 
+    <script src="js/script.js?v=7"></script>
 </body>
 </html>

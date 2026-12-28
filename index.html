@@ -1,151 +1,77 @@
 <!DOCTYPE html>
 <html lang="uk">
 <head>
-    
-    <meta name="description" content="Інформаційна база даних професійного кіберспорту: команди, гравці та турніри 2026 року.">
-<meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
-<meta name="author" content="Процака Максим">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Інформаційна база даних професійного кіберспорту: команди, гравці та турніри 2026 року.">
+    <meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
+    <meta name="author" content="Процака Максим">
     <title>DOTABASE | Головна</title>
-    <link rel="stylesheet" href="css/style.css?v=8">
+    <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
-    
-    <div id="gameSidebar" class="sidebar">
-    <div class="sidebar-header" style="padding: 25px; color: var(--accent-2); font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.1);">
-        ПОПУЛЯРНІ В STEAM
-    </div>
-    <div class="game-list" style="overflow-y: auto; flex: 1;">
-        <div class="game-item">Dota 2</div>
-        <div class="game-item">Counter-Strike 2</div>
-        <div class="game-item">PUBG: BATTLEGROUNDS</div>
-        <div class="game-item">Apex Legends</div>
-        <div class="game-item">Helldivers 2</div>
-        <div class="game-item">Baldur's Gate 3</div>
-        <div class="game-item">Elden Ring</div>
-        <div class="game-item">Cyberpunk 2077</div>
-        <div class="game-item">Rust</div>
-        <div class="game-item">Destiny 2</div>
-        <div class="game-item">Palworld</div>
-        <div class="game-item">Warframe</div>
-        <div class="game-item">Team Fortress 2</div>
-        <div class="game-item">Grand Theft Auto V</div>
-    </div>
-</div>
-
-
-
-<div class="sidebar-toggle" onclick="toggleSidebar()">  
-    <span></span>
-    <span></span>
-    <span></span>
-</div>
-<header>
-        <nav class="navbar">
-            
-            <div class="logo" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
-                <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke-width="6" style="stroke: var(--accent); fill: rgba(var(--accent-rgb), 0.1);"/>
-                    <path d="M50 15 L80 27 V50 C80 68 50 82 50 82 C50 82 20 68 20 50 V27 L50 15 Z" fill-opacity="0.3" style="fill: var(--accent);"/>
-                    <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="28" fill="#ffffff" text-anchor="middle">DB</text>
+    <header class="navbar">
+        <nav class="navbar-inner">
+            <a class="logo-link" href="index.html">
+                <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke-width="6" style="stroke: var(--accent); fill: rgba(var(--accent-rgb), 0.25);"/>
+                    <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="30" fill="#ffffff" text-anchor="middle">DB</text>
                 </svg>
-                <div style="font-size: 24px; font-weight: bold; color: white; letter-spacing: 1px;">
-                    DOTA<span style="color: var(--accent); text-shadow: 0 0 10px rgba(var(--accent-rgb),0.5);">BASE</span>
-                </div>
-            </div>
+                <div>DOTA<span>BASE</span></div>
+            </a>
             <ul class="nav-links">
-                <li><a href="index.html">Головна</a></li>
+                <li><a href="index.html" class="active">Головна</a></li>
                 <li><a href="tournaments.html">Турніри</a></li>
                 <li><a href="teams.html">Команди</a></li>
                 <li><a href="players.html">Гравці</a></li>
                 <li><a href="contact.html">Контакти</a></li>
             </ul>
+            <div class="search-wrapper">
+                <div class="search-box">
+                    <input type="text" id="teamSearch" placeholder="Команда, гравець, турнір"
+                           autocomplete="off" spellcheck="false" maxlength="50" role="combobox"
+                           aria-label="Пошук" aria-expanded="false" aria-controls="suggestionsBox" aria-autocomplete="list">
+                    <button class="search-icon" type="button" onclick="executeSearch()" aria-label="Знайти">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                    </button>
+                </div>
+                <div id="suggestionsBox" class="suggestions-box" role="listbox"></div>
+            </div>
         </nav>
     </header>
-     
-    
 
-<main>
-<div class="search-container">
-        <h1>Знайди свою команду</h1>
-        <p>Швидкий доступ до статистики професійних колективів Dota 2</p>
-        
-        <div class="search-wrapper">
-            <div class="search-box">
-                <input type="text" id="teamSearch" placeholder="Пошук команди, турніру, гравця..."
-                       autocomplete="off" spellcheck="false" maxlength="50" role="combobox"
-                       aria-label="Пошук" aria-expanded="false" aria-controls="suggestionsBox" aria-autocomplete="list">
-                <svg class="search-icon" onclick="executeSearch()" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer;">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
+    <main>
+        <div class="page-head">
+            <h1>Професійна сцена Dota 2</h1>
+            <span class="muted small" id="dataStatus"></span>
+        </div>
+        <div class="stats" id="homeStats"></div>
+        <div class="layout">
+            <div class="stack">
+                <div id="homeMatches"><p class="message">Завантаження...</p></div>
+                <div id="homeTeams"></div>
             </div>
-            <div id="suggestionsBox" class="suggestions-box" role="listbox"></div>
+            <div class="stack">
+                <div id="homeTournaments"></div>
+                <div id="homeRoster"></div>
+            </div>
         </div>
-        
-    </div>
+    </main>
 
-    <section class="matches-section">
-        <div class="matches-header">
-            <h2>Останні матчі</h2>
-            <span class="live-indicator-global" id="dataStatus"></span>
-        </div>
-        
-        <div class="matches-grid" id="recentMatches">
-            <p style="color: var(--text-gray);">Завантаження...</p>
-        </div>
-    </section>
-
-    <section class="matches-section">
-        <div class="matches-header">
-            <h2>Найкращі команди</h2>
-        </div>
-        
-        <div class="grid" id="topTeams">
-            <p style="color: var(--text-gray);">Завантаження...</p>
-        </div>
-    </section>
-
-    <section class="matches-section">
-        <div class="matches-header">
-            <h2 id="topRosterTitle">Склад лідера</h2>
-        </div>
-        
-        <div class="grid" id="topRoster">
-            <p style="color: var(--text-gray);">Завантаження...</p>
-        </div>
-    </section>
-</main>
-
-<script src="js/script.js?v=5"></script>
-
-
-    
     <footer class="site-footer">
-        <div class="footer-container">
-            <div class="footer-column highlight">
-                <h3>Контакти</h3>
-                <p><span>Розташування:</span> Львів, Україна</p>
-                <p><span>GitHub:</span> <a href="https://github.com/Flopi4" target="_blank" rel="noopener">github.com/Flopi4</a></p>
-            </div>
-            <div class="footer-column">
-                <h3>Навігація</h3>
-                <ul class="footer-links">
-                    <li><a href="index.html">Головна</a></li>
-                    <li><a href="tournaments.html">Турніри</a></li>
-                    <li><a href="teams.html">Команди</a></li>
-                    <li><a href="players.html">Гравці</a></li>
-                    <li><a href="about.html">Про проєкт</a></li>
-                    <li><a href="contact.html">Контакти</a></li>
-                </ul>
-            </div>
-        </div>
-        <div class="footer-bottom">
-            &copy; 2026 DOTABASE. Всі права захищені.
+        <div class="footer-inner">
+            <span>&copy; 2026 DOTABASE</span>
+            <span>Львів, Україна</span>
+            <a href="https://github.com/Flopi4" target="_blank" rel="noopener">github.com/Flopi4</a>
+            <nav class="footer-links" aria-label="Додаткова навігація">
+                <a href="about.html">Про проєкт</a>
+                <a href="contact.html">Контакти</a>
+            </nav>
         </div>
     </footer>
 
-
+    <script src="js/script.js?v=7"></script>
 </body>
 </html>

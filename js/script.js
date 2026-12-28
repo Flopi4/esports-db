@@ -21,15 +21,8 @@ function escapeHtml(value) {
 }
 
 const API_ERROR_HTML =
-    "<p style='padding: 20px; color: var(--loss);'>Не вдалося завантажити дані. " +
+    '<p class="message error">Не вдалося завантажити дані. ' +
     "Перевірте, що бекенд запущений (uvicorn main:app --reload).</p>";
-
-// Колір результату: перемога / нічия / поразка
-function resultColor(result) {
-    const [a, b] = result.split(":").map(Number);
-    if (a === b) return "var(--text-gray)";
-    return a > b ? "var(--win)" : "var(--loss)";
-}
 
 // API віддає дату як РРРР-ММ-ДД, на сторінці показуємо ДД.ММ.РРРР
 function formatDate(iso) {
@@ -37,158 +30,456 @@ function formatDate(iso) {
     return `${day}.${month}.${year}`;
 }
 
-// Таблиця матчів (спільна для сторінки історії та модалки команди)
-function matchesTableHtml(matches) {
+// ============================================================
+// Спільні шматочки сторінок
+// ============================================================
+const teamUrl = (name) => `history.html?team=${encodeURIComponent(name)}`;
+const tournamentUrl = (name) => `tournaments.html?open=${encodeURIComponent(name)}`;
+
+// OpenDota має різні команди з однаковою назвою, у базі до них дописано номер: "NaiLong #10121935".
+// У таблицях номер лише заважає, тому показуємо його тільки в підказці
+const shortName = (name) => String(name).replace(/ #\d{5,}$/, "");
+
+function logoHtml(name, url, extraClass = "") {
+    const letter = escapeHtml([...String(name).trim()][0]?.toUpperCase() ?? "?");
+    return /^https:\/\//.test(url || "")
+        ? `<img class="logo ${extraClass}" src="${escapeHtml(url)}" alt="" loading="lazy" data-letter="${letter}">`
+        : `<span class="logo logo-empty ${extraClass}" aria-hidden="true">${letter}</span>`;
+}
+
+// Логотип не завантажився: замість нього перша літера назви
+document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || !img.dataset.letter) return;
+    const span = document.createElement("span");
+    span.className = `${img.className} logo-empty`;
+    span.textContent = img.dataset.letter;
+    img.replaceWith(span);
+}, true);
+
+function teamHtml(name, logo, extraClass = "") {
+    return `<a class="team ${extraClass}" href="${teamUrl(name)}" title="${escapeHtml(name)}">
+        ${logoHtml(name, logo)}<span>${escapeHtml(shortName(name))}</span></a>`;
+}
+
+const eventHtml = (m) => m.has_page
+    ? `<a href="${tournamentUrl(m.tournament)}">${escapeHtml(m.tournament)}</a>`
+    : escapeHtml(m.tournament);
+
+const messageHtml = (text) => `<p class="message">${text}</p>`;
+
+function panelHtml(title, body, side = "") {
+    return `
+        <section class="panel">
+            <div class="panel-head"><h2>${title}</h2>${side ? `<div class="side">${side}</div>` : ""}</div>
+            <div>${body}</div>
+        </section>
+    `;
+}
+
+const statHtml = (value, label, extra = "") =>
+    `<div class="stat"><b>${value}</b><span class="muted small">${label}</span>${extra}</div>`;
+
+const number = (value) => Number(value).toLocaleString("uk-UA");
+const percent = (part, total) => total > 0 ? `${(100 * part / total).toFixed(1)}%` : "–";
+
+// 1 матч, 2 матчі, 5 матчів
+function plural(count, one, few, many) {
+    const tens = count % 100, units = count % 10;
+    if (tens >= 11 && tens <= 14) return many;
+    return units === 1 ? one : units >= 2 && units <= 4 ? few : many;
+}
+const matchesCount = (count) => `${number(count)} ${plural(count, "матч", "матчі", "матчів")}`;
+
+// Смужка: перемоги, нічиї, поразки
+function barHtml({ wins, draws = 0, losses }) {
+    const total = wins + draws + losses || 1;
+    return `<div class="bar"><i style="width: ${100 * wins / total}%"></i>` +
+        `<i class="d" style="width: ${100 * draws / total}%"></i>` +
+        `<i class="l" style="width: ${100 * losses / total}%"></i></div>`;
+}
+
+// Результати, найновіший ліворуч: В виграш, Н нічия, П поразка
+const RESULT = { W: ["В", "перемога"], D: ["Н", "нічия"], L: ["П", "поразка"] };
+const formHtml = (form) => `<span class="form">${form.map(r =>
+    `<i class="${r}" title="${RESULT[r][1]}">${RESULT[r][0]}</i>`).join("")}</span>`;
+const resultOf = (own, other) => own > other ? "W" : own < other ? "L" : "D";
+
+function dayLabel(iso) {
+    const date = new Date(`${iso}T00:00`);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const text = date.toLocaleDateString("uk-UA", {
+        day: "numeric", month: "long",
+        ...(date.getFullYear() !== today.getFullYear() && { year: "numeric" }),
+    });
+    const daysAgo = Math.round((today - date) / 86400000);
+    return daysAgo === 0 ? `Сьогодні, ${text}` : daysAgo === 1 ? `Вчора, ${text}` : text;
+}
+
+function matchHtml(m, showEvent) {
+    const side = (own, other) => own > other ? "won" : own < other ? "lost" : "";
+    return `
+        <div class="match${showEvent ? "" : " no-event"}">
+            ${teamHtml(m.team1, m.logo1, `left ${side(m.score1, m.score2)}`)}
+            <span class="score"${m.best_of ? ` title="Серія до ${Math.floor(m.best_of / 2) + 1} перемог (Bo${m.best_of})"` : ""}>${m.score1}:${m.score2}</span>
+            ${teamHtml(m.team2, m.logo2, side(m.score2, m.score1))}
+            ${showEvent ? `<span class="event">${eventHtml(m)}</span>` : ""}
+        </div>
+    `;
+}
+
+// Матчі, згруповані за днями
+function matchListHtml(matches, showEvent = true) {
+    let day = null;
+    return matches.map(m => {
+        const header = m.date !== day ? `<div class="day">${escapeHtml(dayLabel(m.date))}</div>` : "";
+        day = m.date;
+        return header + matchHtml(m, showEvent);
+    }).join("") || messageHtml("Матчів поки немає.");
+}
+
+function tournamentRowHtml(t) {
+    const details = [
+        t.first_day && `${formatDate(t.first_day)} – ${formatDate(t.last_day)}`,
+        t.location, !t.first_day && t.discipline,
+    ].filter(Boolean).map(escapeHtml).join(" · ");
+    const side = t.prize
+        ? `<span class="gold">${escapeHtml(t.prize)}</span>`
+        : t.matches ? `<span class="muted small">${matchesCount(t.matches)}</span>` : "";
+    return `
+        <a class="row" href="${tournamentUrl(t.name)}">
+            <span class="grow">${escapeHtml(t.name)}<br><span class="muted small">${details}</span></span>${side}
+        </a>
+    `;
+}
+
+const playerRowHtml = (p, current) => `
+    <a class="row${p.nickname === current ? " current" : ""}" href="${teamUrl(p.nickname)}">
+        <span class="grow">${escapeHtml(p.nickname)}</span>
+        ${p.role ? `<span class="role">${escapeHtml(p.role)}</span>` : ""}
+    </a>
+`;
+
+function teamsTableHtml(teams) {
+    const rated = teams.some(t => t.rating);
     return `
         <table>
-            <thead>
+            <thead><tr>
+                <th>#</th><th>Команда</th>
+                ${rated ? '<th class="num" title="Рейтинг OpenDota">Рейтинг</th>' : '<th class="opt">Регіон</th>'}
+                <th class="num opt">Матчі</th><th class="num opt">В – Н – П</th><th class="num">Вінрейт</th>
+                <th class="opt" title="Останні 5 матчів, найновіший ліворуч">Форма</th>
+            </tr></thead>
+            <tbody>${teams.map((t, i) => `
                 <tr>
-                    <th>Дата</th>
-                    <th>Турнір</th>
-                    <th>Суперник</th>
-                    <th style="text-align: center;">Рахунок</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${matches.map(game => `
-                    <tr>
-                        <td style="color: var(--text-gray); font-size: 13px;">${escapeHtml(formatDate(game.date))}</td>
-                        <td>${escapeHtml(game.tournament)}</td>
-                        <td>${escapeHtml(game.opponent)}</td>
-                        <td style="text-align: center; font-weight: bold; color: ${resultColor(game.result)};">
-                            ${escapeHtml(game.result)}
-                        </td>
-                    </tr>
-                `).join("")}
+                    <td class="muted">${i + 1}</td>
+                    <td>${teamHtml(t.name, t.logo_url)}</td>
+                    ${rated
+                        ? `<td class="num gold"><b>${t.rating ? Math.round(t.rating) : "–"}</b></td>`
+                        : `<td class="opt muted">${escapeHtml(t.region || "–")}</td>`}
+                    <td class="num opt">${t.total}</td>
+                    <td class="num opt"><span class="win">${t.wins}</span> – ${t.draws} – <span class="loss">${t.losses}</span></td>
+                    <td class="num">${percent(t.wins, t.total)}${barHtml(t)}</td>
+                    <td class="opt">${formHtml(t.form)}</td>
+                </tr>`).join("")}
             </tbody>
         </table>
     `;
 }
 
 // ============================================================
-// Історія матчів (history.html)
+// Завантаження сторінок
 // ============================================================
-window.openDetails = function (teamName) {
-    window.location.href = `history.html?team=${encodeURIComponent(teamName)}`;
-};
-
-// Рядок під заголовком: статистика, а для гравця ще й пояснення, чиї це матчі
-function renderHistoryInfo(data) {
-    const info = document.getElementById("historyInfo");
-    if (!info) return;
-
-    const stats = `Матчів: ${data.total} · перемоги: ${data.wins} · нічиї: ${data.draws} · поразки: ${data.losses}`;
-    if (data.kind !== "player") {
-        info.textContent = stats;
-        return;
+// Заповнює контейнер, якщо він є на цій сторінці. render може бути асинхронним
+async function fillPage(id, render) {
+    const container = document.getElementById(id);
+    if (!container) return;
+    try {
+        container.innerHTML = await render();
+    } catch (error) {
+        console.error(error);
+        container.innerHTML = API_ERROR_HTML;
     }
-
-    const role = data.role ? ` · роль: ${escapeHtml(data.role)}` : "";
-    info.innerHTML = `
-        Гравець команди <a href="history.html?team=${encodeURIComponent(data.team)}">${escapeHtml(data.team)}</a>${role}<br>
-        Нижче всі матчі цієї команди за рік, а не особиста статистика гравця.<br>${stats}
-    `;
-    const back = document.getElementById("historyBack");
-    back.href = "players.html";
-    back.textContent = "Назад до гравців";
 }
 
-window.renderFullHistory = async function (teamName) {
-    const container = document.getElementById("historyContent");
-    if (!container) return;
+// Головна
+async function homeStatsHtml() {
+    const { source, last_sync, counts } = await apiGet("/status");
+    const updated = last_sync
+        ? new Date(last_sync * 1000).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" })
+        : "ще не було";
+    document.getElementById("dataStatus").textContent =
+        source === "demo" ? "Демонстраційні дані" : `Дані OpenDota, оновлено ${updated}`;
+    return statHtml(number(counts.matches), plural(counts.matches, "матч", "матчі", "матчів"))
+        + statHtml(number(counts.teams), plural(counts.teams, "команда", "команди", "команд"))
+        + statHtml(number(counts.tournaments), plural(counts.tournaments, "турнір", "турніри", "турнірів"))
+        + statHtml(number(counts.players), plural(counts.players, "гравець", "гравці", "гравців"));
+}
 
-    container.innerHTML = "<p style='padding: 20px;'>Завантаження...</p>";
+async function homeRosterHtml() {
+    const [leader] = await apiGet("/teams");
+    if (!leader) return "";
+    const { roster } = await apiGet(`/teams/${encodeURIComponent(leader.name)}`);
+    return panelHtml("Склад лідера", roster.map(p => playerRowHtml(p)).join("") || messageHtml("Склад невідомий."),
+        `<a class="link" href="${teamUrl(leader.name)}">${escapeHtml(leader.name)}</a>`);
+}
 
-    try {
-        const data = await apiGet(`/entities/${encodeURIComponent(teamName)}/matches`);
-        renderHistoryInfo(data);
-        container.innerHTML = data.matches.length > 0
-            ? matchesTableHtml(data.matches)
-            : "<p style='padding: 20px;'>Дані про матчі за 2026 рік поки відсутні.</p>";
-    } catch (error) {
-        container.innerHTML = error.message === "API 404"
-            ? "<p style='padding: 20px;'>Дані про матчі за 2026 рік поки відсутні.</p>"
-            : API_ERROR_HTML;
+const allLink = (href, text) => `<a class="link" href="${href}">${text}</a>`;
+
+// Гравці, згруповані за командами
+async function playersHtml() {
+    const teams = new Map();
+    for (const p of await apiGet("/players")) {
+        if (!teams.has(p.team)) teams.set(p.team, []);
+        teams.get(p.team).push(p);
     }
-};
+    return [...teams].map(([team, players]) => `
+        <section class="panel">
+            <div class="panel-head">
+                ${logoHtml(team, players[0].logo_url)}
+                <h2><a href="${teamUrl(team)}">${escapeHtml(team)}</a></h2>
+                ${players[0].rating ? `<div class="side gold" title="Рейтинг OpenDota">${Math.round(players[0].rating)}</div>` : ""}
+            </div>
+            <div>${players.map(p => playerRowHtml(p)).join("")}</div>
+        </section>
+    `).join("") || messageHtml("Гравців поки немає.");
+}
 
 // ============================================================
-// Форма контактів (contact.html)
+// Турніри (tournaments.html): список або один турнір (?open=Назва)
 // ============================================================
-document.addEventListener("DOMContentLoaded", () => {
-    const contactForm = document.getElementById("contactForm");
-    if (!contactForm) return;
+const ACTIVE_DAYS = 3;
 
-    contactForm.addEventListener("submit", function (e) {
-        e.preventDefault();
+async function tournamentsHtml() {
+    const name = new URLSearchParams(window.location.search).get("open");
+    if (name) return tournamentHtml(name);
 
-        const name = document.getElementById("name").value;
-        const subjectSelect = document.getElementById("subject");
-        const subject = subjectSelect.options[subjectSelect.selectedIndex].text;
-        const responseDiv = document.getElementById("responseMsg");
-        const responseText = document.getElementById("responseText");
+    const list = await apiGet("/tournaments");
+    const table = (items) => `<table>
+        <thead><tr><th>Турнір</th><th>Дати матчів</th><th class="num">Матчі</th></tr></thead>
+        <tbody>${items.map(t => `
+            <tr>
+                <td><a href="${tournamentUrl(t.name)}"><b>${escapeHtml(t.name)}</b></a></td>
+                <td class="muted">${formatDate(t.first_day)} – ${formatDate(t.last_day)}</td>
+                <td class="num">${t.matches}</td>
+            </tr>`).join("")}
+        </tbody></table>`;
+    const head = `<div class="page-head"><h1>Турніри</h1><span class="muted">Турніри, де грали провідні команди</span></div>`;
+    if (!list.some(t => t.last_day)) return head + panelHtml("Усі турніри", list.map(tournamentRowHtml).join(""));
 
-        contactForm.style.display = "none";
-        responseText.innerHTML =
-            `<strong>Дякуємо, ${escapeHtml(name)}!</strong><br>` +
-            `Ваше звернення на тему "${escapeHtml(subject)}" прийнято. Ми відповімо на ваш email протягом 24 годин.`;
-        responseDiv.style.display = "block";
-    });
-});
+    // OpenDota не каже, чи турнір завершено, тому дивимося на дату останнього матчу
+    const edge = Date.now() - (ACTIVE_DAYS + 1) * 86400000;
+    const active = list.filter(t => new Date(t.last_day) >= edge);
+    const past = list.filter(t => new Date(t.last_day) < edge);
+    return `${head}<div class="stack">
+        ${active.length ? panelHtml("Грають зараз", table(active), `<span class="muted">матчі за останні ${ACTIVE_DAYS} дні</span>`) : ""}
+        ${panelHtml("Раніше", table(past))}
+    </div>`;
+}
+
+// Скільки матчів виграла й програла кожна команда турніру
+function standings(matches) {
+    const teams = new Map();
+    const add = (name, logo, own, other) => {
+        if (!teams.has(name)) teams.set(name, { name, logo, wins: 0, draws: 0, losses: 0 });
+        teams.get(name)[{ W: "wins", D: "draws", L: "losses" }[resultOf(own, other)]] += 1;
+    };
+    for (const m of matches) {
+        add(m.team1, m.logo1, m.score1, m.score2);
+        add(m.team2, m.logo2, m.score2, m.score1);
+    }
+    return [...teams.values()].sort((a, b) => b.wins - a.wins || a.losses - b.losses || a.name.localeCompare(b.name));
+}
+
+function bracketHtml(b) {
+    const team = (name, own, other) =>
+        `<div class="${own > other ? "won" : ""}"><span>${escapeHtml(name)}</span><span>${escapeHtml(own)}</span></div>`;
+    const match = (m) => `<div class="bracket-match">${team(m.t1, m.s1, m.s2)}${team(m.t2, m.s2, m.s1)}</div>`;
+    return `
+        <div class="bracket">
+            <div class="bracket-round"><span class="muted small">Півфінали</span>${match(b.semi1)}${match(b.semi2)}</div>
+            <span class="muted">&rarr;</span>
+            <div class="bracket-round"><span class="muted small">Гранд-фінал</span>${match(b.final)}</div>
+        </div>
+    `;
+}
+
+async function tournamentHtml(name) {
+    const crumbs = `<p class="crumbs"><a class="link" href="tournaments.html">Турніри</a> / ${escapeHtml(name)}</p>`;
+    let t;
+    try {
+        t = await apiGet(`/tournaments/${encodeURIComponent(name)}`);
+    } catch (error) {
+        if (error.message !== "API 404") throw error;
+        return crumbs + messageHtml("Такого турніру в базі немає.");
+    }
+    document.title = `${t.name} | DOTABASE`;
+
+    const teams = standings(t.matches);
+    const last = t.matches[0], first = t.matches[t.matches.length - 1];
+    const stats = [
+        first && statHtml(`${formatDate(first.date)} – ${formatDate(last.date)}`, "дати матчів"),
+        t.matches.length && statHtml(number(t.matches.length), plural(t.matches.length, "матч", "матчі", "матчів")),
+        teams.length && statHtml(teams.length, plural(teams.length, "команда", "команди", "команд")),
+        t.location && statHtml(escapeHtml(t.location), "місце"),
+        t.prize && statHtml(`<span class="gold">${escapeHtml(t.prize)}</span>`, "призовий фонд"),
+    ].filter(Boolean).join("");
+
+    const main = [
+        t.bracket && panelHtml("Плей-оф", bracketHtml(t.bracket)),
+        t.matches.length && panelHtml("Матчі", matchListHtml(t.matches, false)),
+    ].filter(Boolean).join("") || panelHtml("Матчі", messageHtml("Матчів цього турніру в базі немає."));
+
+    const side = [
+        t.distribution.length && panelHtml("Призові", `<table><tbody>${t.distribution.map(d => `
+            <tr><td class="muted">${escapeHtml(d.place)}</td><td>${escapeHtml(d.team)}</td><td class="num gold">${escapeHtml(d.cash)}</td></tr>
+        `).join("")}</tbody></table>`),
+        teams.length && panelHtml("Команди", `<table>
+            <thead><tr><th>Команда</th><th class="num">В – Н – П</th></tr></thead>
+            <tbody>${teams.map(s => `
+                <tr><td>${teamHtml(s.name, s.logo)}</td>
+                <td class="num"><span class="win">${s.wins}</span> – ${s.draws} – <span class="loss">${s.losses}</span></td></tr>
+            `).join("")}</tbody></table>`, '<span class="muted">за кількістю перемог</span>'),
+    ].filter(Boolean).join("");
+
+    return `
+        ${crumbs}
+        <div class="profile"><div class="grow"><h1>${escapeHtml(t.name)}</h1><span class="muted">${escapeHtml(t.discipline)}</span></div></div>
+        <div class="stats">${stats}</div>
+        <div class="layout"><div class="stack">${main}</div><div class="stack">${side}</div></div>
+    `;
+}
 
 // ============================================================
-// Меню на телефоні (усі сторінки)
+// Сторінка команди або гравця (history.html?team=Назва)
 // ============================================================
-document.addEventListener("DOMContentLoaded", () => {
-    const navbar = document.querySelector(".navbar");
-    const links = navbar?.querySelector(".nav-links");
-    if (!links) return;
+const MATCHES_STEP = 25;
 
-    links.id = "navLinks";
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "nav-toggle";
-    button.setAttribute("aria-controls", "navLinks");
+const teamMatchRowHtml = (m) => `
+    <tr>
+        <td class="muted small">${escapeHtml(formatDate(m.date))}</td>
+        <td><span class="result ${resultOf(m.score_for, m.score_against)}">${m.score_for}:${m.score_against}</span></td>
+        <td>${teamHtml(m.opponent, m.opponent_logo)}</td>
+        <td class="muted opt">${eventHtml(m)}</td>
+    </tr>
+`;
 
-    const setOpen = (open) => {
-        links.classList.toggle("open", open);
-        button.textContent = open ? "✕" : "☰";
-        button.setAttribute("aria-expanded", String(open));
-        button.setAttribute("aria-label", open ? "Закрити меню" : "Відкрити меню");
+function teamTournamentsHtml(matches) {
+    const events = new Map(); // матчі йдуть від найновіших, тож і турніри теж
+    for (const m of matches) {
+        if (!events.has(m.tournament)) events.set(m.tournament, { ...m, wins: 0, draws: 0, losses: 0 });
+        events.get(m.tournament)[{ W: "wins", D: "draws", L: "losses" }[resultOf(m.score_for, m.score_against)]] += 1;
+    }
+    return [...events.values()].slice(0, 8).map(e => `
+        <div class="row">
+            <span class="grow">${eventHtml(e)}</span>
+            <span class="num"><span class="win">${e.wins}</span> – ${e.draws} – <span class="loss">${e.losses}</span></span>
+        </div>
+    `).join("");
+}
+
+async function teamPageHtml() {
+    const name = new URLSearchParams(window.location.search).get("team");
+    if (!name) return messageHtml('Команду не вибрано. <a class="link" href="teams.html">Усі команди</a>');
+
+    let data;
+    try {
+        data = await apiGet(`/entities/${encodeURIComponent(name)}/matches`);
+    } catch (error) {
+        if (error.message !== "API 404") throw error;
+        return messageHtml(`«${escapeHtml(name)}» немає в базі. <a class="link" href="teams.html">Усі команди</a>`);
+    }
+
+    const isPlayer = data.kind === "player";
+    const title = shortName(data.name);
+    document.title = `${title} | DOTABASE`;
+    document.querySelector(`.nav-links a[href="${isPlayer ? "players" : "teams"}.html"]`)?.classList.add("active");
+
+    const brackets = isPlayer ? [] : await apiGet(`/teams/${encodeURIComponent(name)}/brackets`);
+    const subtitle = isPlayer
+        ? `Гравець команди <a class="link" href="${teamUrl(data.team)}">${escapeHtml(data.team)}</a>${data.role ? ` · ${escapeHtml(data.role)}` : ""}`
+        : [data.region, "Dota 2"].filter(Boolean).map(escapeHtml).join(" · ");
+    const recent = data.matches.slice(0, 10).map(m => resultOf(m.score_for, m.score_against));
+
+    const stats = [
+        data.rating && statHtml(`<span class="gold">${Math.round(data.rating)}</span>`,
+            `рейтинг OpenDota${data.rank ? `, ${data.rank} місце` : ""}`),
+        statHtml(number(data.total), "матчів у базі"),
+        statHtml(percent(data.wins, data.total), "вінрейт", barHtml(data)),
+        statHtml(`<span class="win">${data.wins}</span> – ${data.draws} – <span class="loss">${data.losses}</span>`,
+            "перемоги, нічиї, поразки"),
+    ].filter(Boolean).join("");
+
+    const more = data.matches.length > MATCHES_STEP
+        ? `<button class="show-more" type="button" id="moreMatches">Показати ще</button>` : "";
+    const matches = data.matches.length
+        ? `<table>
+               <thead><tr><th>Дата</th><th>Рахунок</th><th>Суперник</th><th class="opt">Турнір</th></tr></thead>
+               <tbody id="teamMatches">${data.matches.slice(0, MATCHES_STEP).map(teamMatchRowHtml).join("")}</tbody>
+           </table>${more}`
+        : messageHtml("Матчів у базі поки немає.");
+
+    // Кнопка «Показати ще» з'явиться на сторінці після повернення з цієї функції
+    let shown = MATCHES_STEP;
+    document.getElementById("teamPage").onclick = (e) => {
+        if (e.target.id !== "moreMatches") return;
+        document.getElementById("teamMatches").insertAdjacentHTML("beforeend",
+            data.matches.slice(shown, shown + MATCHES_STEP).map(teamMatchRowHtml).join(""));
+        shown += MATCHES_STEP;
+        if (shown >= data.matches.length) e.target.remove();
     };
 
-    setOpen(false);
-    button.addEventListener("click", () => setOpen(!links.classList.contains("open")));
-    document.addEventListener("click", (e) => {
-        if (!navbar.contains(e.target)) setOpen(false);
-    });
-    navbar.insertBefore(button, links);
-});
-
-// ============================================================
-// Бічна панель (index.html)
-// ============================================================
-function toggleSidebar() {
-    const sidebar = document.getElementById("gameSidebar");
-    sidebar.classList.toggle("active");
+    return `
+        <p class="crumbs">${isPlayer
+            ? '<a class="link" href="players.html">Гравці</a>'
+            : '<a class="link" href="teams.html">Команди</a>'} / ${escapeHtml(title)}</p>
+        <div class="profile">
+            ${logoHtml(data.team, data.logo_url, "big")}
+            <div class="grow"><h1>${escapeHtml(title)}</h1><span class="muted">${subtitle}</span></div>
+            ${recent.length ? `<div><p class="muted small" style="margin-bottom: 4px;">${isPlayer ? "Форма команди" : "Форма"}, найновіший матч ліворуч</p>${formHtml(recent)}</div>` : ""}
+        </div>
+        <div class="stats">${stats}</div>
+        <div class="layout">
+            <div class="stack">
+                ${panelHtml(isPlayer ? `Матчі ${escapeHtml(data.team)}` : "Матчі", matches,
+                    isPlayer ? '<span class="muted">матчі команди, не особиста статистика</span>' : "")}
+            </div>
+            <div class="stack">
+                ${data.roster.length ? panelHtml(isPlayer ? `Склад ${escapeHtml(data.team)}` : "Склад",
+                    data.roster.map(p => playerRowHtml(p, isPlayer ? data.name : null)).join("")) : ""}
+                ${brackets.map(b => panelHtml(`Плей-оф: ${escapeHtml(b.tournament)}`, bracketHtml(b.bracket))).join("")}
+                ${data.matches.length ? panelHtml("Останні турніри", teamTournamentsHtml(data.matches), '<span class="muted">В – Н – П</span>') : ""}
+            </div>
+        </div>
+    `;
 }
 
-document.addEventListener("click", (e) => {
-    const sidebar = document.getElementById("gameSidebar");
-    const toggle = document.querySelector(".sidebar-toggle");
-    if (!sidebar || !toggle) return;
-    if (!sidebar.contains(e.target) && !toggle.contains(e.target)) {
-        sidebar.classList.remove("active");
-    }
+// ============================================================
+// Запуск: кожна сторінка має лише свої контейнери
+// ============================================================
+document.addEventListener("DOMContentLoaded", () => {
+    fillPage("homeStats", homeStatsHtml);
+    fillPage("homeMatches", async () => panelHtml("Останні матчі", matchListHtml(await apiGet("/matches/recent?limit=12"))));
+    fillPage("homeTeams", async () => panelHtml("Рейтинг команд",
+        teamsTableHtml((await apiGet("/teams")).slice(0, 8)), allLink("teams.html", "Усі команди")));
+    fillPage("homeTournaments", async () => panelHtml("Турніри",
+        (await apiGet("/tournaments")).slice(0, 8).map(tournamentRowHtml).join(""), allLink("tournaments.html", "Усі турніри")));
+    fillPage("homeRoster", homeRosterHtml);
+
+    fillPage("teamsPage", async () => panelHtml("Рейтинг команд", teamsTableHtml(await apiGet("/teams"))));
+    fillPage("playersPage", playersHtml);
+    fillPage("tournamentsPage", tournamentsHtml);
+    fillPage("teamPage", teamPageHtml);
 });
 
 // ============================================================
-// Пошук із підказками (index.html)
+// Пошук із підказками (шапка всіх сторінок)
 // ============================================================
 const SEARCH_KINDS = {
-    team: { label: "Команда", icon: "🛡️", url: name => `history.html?team=${encodeURIComponent(name)}` },
-    player: { label: "Гравець", icon: "👤", url: name => `history.html?team=${encodeURIComponent(name)}` },
-    tournament: { label: "Турнір", icon: "🏆", url: name => `tournaments.html?open=${encodeURIComponent(name)}` },
+    team: { label: "Команда", url: name => teamUrl(name) },
+    player: { label: "Гравець", url: name => teamUrl(name) },
+    tournament: { label: "Турнір", url: name => tournamentUrl(name) },
 };
 
 // Виділяє в назві частину, що збіглася із запитом
@@ -201,12 +492,9 @@ function markMatch(name, query) {
 
 function suggestionHtml(item, index, query) {
     const kind = SEARCH_KINDS[item.kind];
-    const icon = /^https:\/\//.test(item.logo_url || "")
-        ? `<img src="${escapeHtml(item.logo_url)}" alt="" onerror="this.remove()">`
-        : kind.icon;
     return `
         <a class="suggestion" id="suggestion-${index}" role="option" aria-selected="false" href="${kind.url(item.name)}">
-            <span class="suggestion-icon">${icon}</span>
+            ${item.kind === "tournament" ? '<span class="logo logo-empty">🏆</span>' : logoHtml(item.name, item.logo_url)}
             <span class="suggestion-name">${markMatch(item.name, query)}</span>
             <span class="suggestion-note">${kind.label} · ${escapeHtml(item.note)}</span>
         </a>
@@ -301,396 +589,54 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // ============================================================
-// Модалка команди (teams.html)
+// Меню на телефоні (усі сторінки)
 // ============================================================
-const MODAL_MATCHES = 15; // решта на сторінці історії
+document.addEventListener("DOMContentLoaded", () => {
+    const navbar = document.querySelector(".navbar");
+    const links = navbar?.querySelector(".nav-links");
+    if (!links) return;
 
-window.openTeamModal = async function (teamName) {
-    const modal = document.getElementById("teamStatsModal");
-    const modalTitle = document.getElementById("modalTeamName");
-    if (!modal || !modalTitle) return;
+    links.id = "navLinks";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "nav-toggle";
+    button.setAttribute("aria-controls", "navLinks");
 
-    modalTitle.textContent = teamName;
-
-    const tableContainer = document.getElementById("modalMatchesTableContainer");
-    tableContainer.innerHTML = "<p style='color: var(--text-gray);'>Завантаження...</p>";
-    document.getElementById("statTotalGames").textContent = "0";
-    document.getElementById("statWins").textContent = "0";
-    document.getElementById("statLosses").textContent = "0";
-
-    document.getElementById("statDraws").textContent = "0";
-    renderTeamBrackets(teamName);
-    switchModalTab("stats");
-    modal.classList.add("active");
-
-    try {
-        const data = await apiGet(`/entities/${encodeURIComponent(teamName)}/matches`);
-        if (modalTitle.textContent !== teamName) return; // уже відкрили іншу команду
-        document.getElementById("statTotalGames").textContent = data.total;
-        document.getElementById("statDraws").textContent = data.draws;
-        document.getElementById("statWins").textContent = data.wins;
-        document.getElementById("statLosses").textContent = data.losses;
-        const shown = data.matches.slice(0, MODAL_MATCHES);
-        tableContainer.innerHTML = shown.length > 0
-            ? matchesTableHtml(shown) + (data.matches.length > shown.length
-                ? `<p style="text-align: center; margin-top: 15px;">
-                       <a href="history.html?team=${encodeURIComponent(teamName)}" style="color: var(--accent);">
-                           Уся історія: ${data.matches.length} матчів</a></p>`
-                : "")
-            : "<p style='color: var(--text-gray);'>Матчів не знайдено.</p>";
-    } catch (error) {
-        tableContainer.innerHTML = error.message === "API 404"
-            ? "<p style='color: var(--text-gray);'>Матчів не знайдено.</p>"
-            : API_ERROR_HTML;
-    }
-};
-
-window.closeTeamModal = function () {
-    const modal = document.getElementById("teamStatsModal");
-    if (modal) modal.classList.remove("active");
-};
-
-window.switchModalTab = function (tabName) {
-    const [btnStats, btnBracket] = document.querySelectorAll("#teamStatsModal .tab-btn");
-    const panelStats = document.getElementById("tabPanelStats");
-    const panelBracket = document.getElementById("tabPanelBracket");
-    const showStats = tabName === "stats";
-
-    btnStats.classList.toggle("active", showStats);
-    btnBracket.classList.toggle("active", !showStats);
-    panelStats.classList.toggle("active", showStats);
-    panelBracket.classList.toggle("active", !showStats);
-};
-
-// Сітки плей-оф турнірів, у яких команда грала (дані з API)
-async function renderTeamBrackets(teamName) {
-    const container = document.getElementById("modalBracketContent");
-    if (!container) return;
-
-    const message = (text) => `<p style="color: var(--text-gray);">${text}</p>`;
-    container.innerHTML = message("Завантаження...");
-
-    const tab = document.querySelectorAll("#teamStatsModal .tab-btn")[1];
-    tab.style.display = "none"; // вкладку показуємо, лише якщо для команди є сітка
-
-    let html;
-    let hasBrackets = false;
-    try {
-        const brackets = await apiGet(`/teams/${encodeURIComponent(teamName)}/brackets`);
-        hasBrackets = brackets.length > 0;
-        html = hasBrackets
-            ? brackets.map(item => teamBracketHtml(item, teamName)).join("")
-            : message("У базі немає сіток плей-оф за участю цієї команди.");
-    } catch (error) {
-        html = API_ERROR_HTML;
-    }
-
-    // Поки чекали відповідь, користувач міг відкрити іншу команду
-    if (document.getElementById("modalTeamName").textContent === teamName) {
-        container.innerHTML = html;
-        tab.style.display = hasBrackets ? "" : "none";
-    }
-}
-
-function teamBracketHtml({ tournament, bracket }, selectedTeam) {
-    const teamRow = (team, score, isWinner) => {
-        let cls = "bracket-team";
-        if (team === selectedTeam) cls += " highlight-team";
-        if (isWinner) cls += " highlight-win";
-        return `<div class="${cls}"><span>${escapeHtml(team)}</span><span>${escapeHtml(score)}</span></div>`;
+    const setOpen = (open) => {
+        links.classList.toggle("open", open);
+        button.textContent = open ? "✕" : "☰";
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", open ? "Закрити меню" : "Відкрити меню");
     };
 
-    // Переможець визначається за рахунком, а не за позицією
-    const matchHtml = (match) => `
-        <div class="bracket-match">
-            ${teamRow(match.t1, match.s1, match.s1 > match.s2)}
-            ${teamRow(match.t2, match.s2, match.s2 > match.s1)}
-        </div>
-    `;
-
-    return `
-        <p style="color: var(--text-gray); margin: 15px 0; font-size: 14px;">
-            Плей-оф турніру <strong>${escapeHtml(tournament)}</strong>:
-        </p>
-        <div class="bracket-container">
-            <div class="bracket-round">
-                <div class="round-title">Півфінали</div>
-                ${matchHtml(bracket.semi1)}
-                ${matchHtml(bracket.semi2)}
-            </div>
-            <div style="color: var(--line); font-weight: bold;">&rarr;</div>
-            <div class="bracket-round">
-                <div class="round-title">Гранд-фінал</div>
-                ${matchHtml(bracket.final)}
-            </div>
-        </div>
-    `;
-}
-
-window.addEventListener("click", (e) => {
-    const modal = document.getElementById("teamStatsModal");
-    if (e.target === modal) closeTeamModal();
+    setOpen(false);
+    button.addEventListener("click", () => setOpen(!links.classList.contains("open")));
+    document.addEventListener("click", (e) => {
+        if (!navbar.contains(e.target)) setOpen(false);
+    });
+    links.before(button);
 });
 
 // ============================================================
-// Модалка турніру (tournaments.html)
+// Форма контактів (contact.html)
 // ============================================================
-function tournamentMatchesHtml(matches) {
-    if (matches.length === 0) return "";
-    return `
-        <h3>Матчі</h3>
-        <table>
-            <thead><tr><th>Дата</th><th>Команда 1</th><th style="text-align: center;">Рахунок</th><th>Команда 2</th></tr></thead>
-            <tbody>
-                ${matches.map(m => `
-                    <tr>
-                        <td style="color: var(--text-gray); font-size: 13px;">${escapeHtml(formatDate(m.date))}</td>
-                        <td style="${m.score1 > m.score2 ? "color: var(--win);" : ""}">${escapeHtml(m.team1)}</td>
-                        <td style="text-align: center; font-weight: bold; white-space: nowrap;">${m.score1}:${m.score2}</td>
-                        <td style="${m.score2 > m.score1 ? "color: var(--win);" : ""}">${escapeHtml(m.team2)}</td>
-                    </tr>
-                `).join("")}
-            </tbody>
-        </table>
-    `;
-}
-
-window.openTournamentModal = async function (tournamentName) {
-    const modal = document.getElementById("tournamentModal");
-    if (!modal) return;
-
-    let data;
-    try {
-        data = await apiGet(`/tournaments/${encodeURIComponent(tournamentName)}`);
-    } catch (error) {
-        alert("Не вдалося завантажити дані турніру. Перевірте, що бекенд запущений.");
-        return;
-    }
-
-    document.getElementById("modalTournamentName").textContent = tournamentName;
-    document.getElementById("modalDiscipline").textContent = data.discipline;
-    document.getElementById("modalLocation").textContent = data.location;
-    document.getElementById("modalPrize").textContent = data.prize;
-
-    // OpenDota не має місця, призових і сіток: порожні блоки ховаємо
-    const show = (element, visible) => { element.style.display = visible ? "" : "none"; };
-    show(document.getElementById("rowLocation"), data.location);
-    show(document.getElementById("rowPrize"), data.prize);
-    show(document.getElementById("prizeSection"), data.distribution.length > 0);
-    show(document.querySelectorAll("#tournamentModal .tab-btn")[1], data.bracket);
-    document.getElementById("tournamentMatches").innerHTML = tournamentMatchesHtml(data.matches);
-
-    document.getElementById("modalPrizeTableBody").innerHTML = data.distribution.map((d, index) => `
-        <tr>
-            <td class="place-${index + 1}">${escapeHtml(d.place)}</td>
-            <td style="font-weight: bold; color: #fff;">${escapeHtml(d.cash)}</td>
-            <td style="color: var(--accent); font-weight: bold;">${escapeHtml(d.team)}</td>
-        </tr>
-    `).join("");
-
-    const bracketContainer = document.getElementById("modalTournamentBracket");
-    if (!data.bracket) {
-        bracketContainer.innerHTML = `
-            <div style="text-align: center; width: 100%; color: var(--text-gray); padding: 20px;">
-                Турнірна сітка ще не сформована або стадія плей-офф не розпочалась.
-            </div>
-        `;
-    } else {
-        const b = data.bracket;
-        const winnerOf = (m) => parseInt(m.s1) > parseInt(m.s2) ? m.t1 : m.t2;
-
-        const teamRow = (team, score, isWinner, extraStyle = "") => `
-            <div class="bracket-team${isWinner ? " winner" : ""}" ${extraStyle ? `style="${extraStyle}"` : ""}>
-                <span>${escapeHtml(team)}</span><span>${escapeHtml(score)}</span>
-            </div>
-        `;
-
-        const matchHtml = (m, isFinal = false) => {
-            const winner = winnerOf(m);
-            const goldStyle = "border: 1px solid #ffd700; background: rgba(255,215,0,0.05);";
-            return `
-                <div class="bracket-match"${isFinal ? ' style="margin-top: 10px;"' : ""}>
-                    ${teamRow(m.t1, m.s1, m.t1 === winner, isFinal && m.t1 === winner ? goldStyle : "")}
-                    ${teamRow(m.t2, m.s2, m.t2 === winner, isFinal && m.t2 === winner ? goldStyle : "")}
-                </div>
-            `;
-        };
-
-        bracketContainer.innerHTML = `
-            <div class="bracket-round">
-                <div class="round-title">Півфінали</div>
-                ${matchHtml(b.semi1)}
-                ${matchHtml(b.semi2)}
-            </div>
-
-            <div class="bracket-divider">&rarr;</div>
-
-            <div class="bracket-round">
-                <div class="round-title">Гранд-Фінал</div>
-                ${matchHtml(b.final, true)}
-            </div>
-        `;
-    }
-
-    switchTournamentTab("info");
-    modal.classList.add("active");
-};
-
-// Посилання з пошуку: tournaments.html?open=Назва одразу відкриває турнір
 document.addEventListener("DOMContentLoaded", () => {
-    const name = new URLSearchParams(window.location.search).get("open");
-    if (name) openTournamentModal(name);
-});
+    const contactForm = document.getElementById("contactForm");
+    if (!contactForm) return;
 
-window.closeTournamentModal = function () {
-    const modal = document.getElementById("tournamentModal");
-    if (modal) modal.classList.remove("active");
-};
+    contactForm.addEventListener("submit", function (e) {
+        e.preventDefault();
 
-window.switchTournamentTab = function (tabName) {
-    const [btnInfo, btnBracket] = document.querySelectorAll("#tournamentModal .tab-btn");
-    const panelInfo = document.getElementById("tourPanelInfo");
-    const panelBracket = document.getElementById("tourPanelBracket");
-    const showInfo = tabName === "info";
+        const name = document.getElementById("name").value;
+        const subjectSelect = document.getElementById("subject");
+        const subject = subjectSelect.options[subjectSelect.selectedIndex].text;
+        const responseDiv = document.getElementById("responseMsg");
+        const responseText = document.getElementById("responseText");
 
-    btnInfo.classList.toggle("active", showInfo);
-    btnBracket.classList.toggle("active", !showInfo);
-    panelInfo.classList.toggle("active", showInfo);
-    panelBracket.classList.toggle("active", !showInfo);
-};
-
-window.addEventListener("click", (e) => {
-    const modal = document.getElementById("tournamentModal");
-    if (e.target === modal) closeTournamentModal();
-});
-
-// ============================================================
-// Картки з API: головна, команди, гравці, турніри
-// ============================================================
-// Заповнює контейнер, якщо він є на цій сторінці
-async function fillFromApi(containerId, path, toHtml) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    try {
-        container.innerHTML = toHtml(await apiGet(path)) || "<p>Даних поки немає.</p>";
-    } catch (error) {
-        container.innerHTML = API_ERROR_HTML;
-    }
-}
-
-const winrate = (team) => team.total > 0 ? `${(100 * team.wins / team.total).toFixed(1)}%` : "немає матчів";
-
-const infoLine = (label, value) => value
-    ? `<p><span style="color: var(--text-gray);">${label}:</span> ${escapeHtml(value)}</p>`
-    : "";
-
-const logoHtml = (team) => /^https:\/\//.test(team.logo_url || "")
-    ? `<img class="team-logo" src="${escapeHtml(team.logo_url)}" alt="" loading="lazy" onerror="this.remove()">`
-    : "";
-
-function teamCardHtml(team) {
-    return `
-        <div class="card">
-            ${logoHtml(team)}
-            <h3 style="color: var(--accent);">${escapeHtml(team.name)}</h3>
-            ${infoLine("Регіон", team.region)}
-            ${infoLine("Статус", team.status)}
-            ${infoLine("Рейтинг OpenDota", team.rating && Math.round(team.rating))}
-            ${infoLine("Матчів", team.total)}
-            ${infoLine("Вінрейт", winrate(team))}
-            <button class="btn" data-team="${escapeHtml(team.name)}">Детальніше</button>
-        </div>
-    `;
-}
-
-function playerCardHtml(player) {
-    return `
-        <a class="card" href="history.html?team=${encodeURIComponent(player.nickname)}">
-            <h3>${escapeHtml(player.nickname)}</h3>
-            ${infoLine("Роль", player.role)}
-            ${infoLine("Команда", player.team)}
-            <span class="card-more">Матчі команди &rarr;</span>
-        </a>
-    `;
-}
-
-function tournamentCardHtml(t) {
-    const dates = t.first_day && `${formatDate(t.first_day)} – ${formatDate(t.last_day)}`;
-    return `
-        <div class="card">
-            <h3>${escapeHtml(t.name)}</h3>
-            ${infoLine("Дисципліна", t.discipline)}
-            ${infoLine("Дати матчів", dates)}
-            ${infoLine("Матчів", t.matches)}
-            ${infoLine("Призовий фонд", t.prize)}
-            ${infoLine("Локація", t.location)}
-            <button class="btn" data-tournament="${escapeHtml(t.name)}">Детальніше</button>
-        </div>
-    `;
-}
-
-function recentMatchHtml(m) {
-    return `
-        <div class="match-card upcoming">
-            <div class="match-status time">${escapeHtml(formatDate(m.date))}</div>
-            <div class="teams-versus" style="margin-top: 35px;">
-                <div class="team-vs"><span class="team-name">${escapeHtml(m.team1)}</span></div>
-                <div class="score-box"><span class="team-name">${m.score1} : ${m.score2}</span></div>
-                <div class="team-vs"><span class="team-name">${escapeHtml(m.team2)}</span></div>
-            </div>
-            <div class="match-tournament">${escapeHtml(m.tournament)}</div>
-        </div>
-    `;
-}
-
-// Головна: три перші команди і склад лідера
-async function loadTopTeams() {
-    const container = document.getElementById("topTeams");
-    if (!container) return;
-
-    const roster = document.getElementById("topRoster");
-    try {
-        const teams = await apiGet("/teams");
-        container.innerHTML = teams.slice(0, 3).map(teamCardHtml).join("");
-        const leader = await apiGet(`/teams/${encodeURIComponent(teams[0].name)}`);
-        document.getElementById("topRosterTitle").textContent = `Склад лідера: ${leader.name}`;
-        roster.innerHTML = leader.roster.map(p => playerCardHtml({ ...p, team: leader.name })).join("");
-    } catch (error) {
-        container.innerHTML = API_ERROR_HTML;
-        roster.innerHTML = "";
-    }
-}
-
-async function loadDataStatus() {
-    const box = document.getElementById("dataStatus");
-    if (!box) return;
-    try {
-        const { source, last_sync } = await apiGet("/status");
-        box.textContent = source === "demo"
-            ? "Демонстраційні дані"
-            : `OpenDota · оновлено ${last_sync
-                ? new Date(last_sync * 1000).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" })
-                : "ще не було"}`;
-    } catch (error) {
-        box.textContent = "";
-    }
-}
-
-document.addEventListener("DOMContentLoaded", () => {
-    loadTopTeams();
-    loadDataStatus();
-    fillFromApi("recentMatches", "/matches/recent?limit=6", list => list.map(recentMatchHtml).join(""));
-    fillFromApi("teamsGrid", "/teams", list => list.map(teamCardHtml).join(""));
-    fillFromApi("playersGrid", "/players", list => list.map(playerCardHtml).join(""));
-    fillFromApi("tournamentsGrid", "/tournaments", list => list.map(tournamentCardHtml).join(""));
-});
-
-// Кнопки «Детальніше»: на сторінці команд відкривають модалку, на головній історію матчів
-document.addEventListener("click", (e) => {
-    const button = e.target.closest("[data-team], [data-tournament]");
-    if (!button) return;
-    const { team, tournament } = button.dataset;
-    if (tournament) openTournamentModal(tournament);
-    else if (document.getElementById("teamStatsModal")) openTeamModal(team);
-    else openDetails(team);
+        contactForm.style.display = "none";
+        responseText.innerHTML =
+            `<strong>Дякуємо, ${escapeHtml(name)}!</strong><br>` +
+            `Ваше звернення на тему "${escapeHtml(subject)}" прийнято. Ми відповімо на ваш email протягом 24 годин.`;
+        responseDiv.style.display = "block";
+    });
 });

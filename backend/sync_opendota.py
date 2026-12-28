@@ -60,9 +60,11 @@ def fetch_maps(since: int, log) -> list[dict]:
     return sorted((m for m in maps.values() if m["start_time"] >= since), key=lambda m: m["start_time"])
 
 
-def fetch_teams_and_rosters(log) -> tuple[list[dict], dict[int, list[dict]]]:
+def fetch_teams_and_rosters(log) -> tuple[list[dict], list[dict], dict[int, list[dict]]]:
+    """Усі відомі OpenDota команди (для логотипів), провідні команди та їхні склади."""
     now = time.time()
-    active = [t for t in fetch("/teams") if t["name"] and (t["last_match_time"] or 0) > now - FEATURED_ACTIVE]
+    teams = fetch("/teams")
+    active = [t for t in teams if t["name"] and (t["last_match_time"] or 0) > now - FEATURED_ACTIVE]
     featured = sorted(active, key=lambda t: -t["rating"])[:FEATURED_COUNT]
     roles = {p["account_id"]: ROLES.get(p.get("fantasy_role")) for p in fetch("/proPlayers")}
 
@@ -74,7 +76,7 @@ def fetch_teams_and_rosters(log) -> tuple[list[dict], dict[int, list[dict]]]:
             if p["is_current_team_member"] and (p["name"] or "").strip()
         ]
     log(f"  команд: {len(featured)}, гравців: {sum(map(len, rosters.values()))}")
-    return featured, rosters
+    return teams, featured, rosters
 
 
 def _day(timestamp: int) -> str:
@@ -124,16 +126,25 @@ class Writer:
             )
         return self.tournaments[league_id]
 
+    def save_team_info(self, teams: list[dict]) -> None:
+        """Тег, логотип і рейтинг для команд, які вже є в базі."""
+        for t in teams:
+            if t["team_id"] not in self.teams:
+                continue
+            logo = (t["logo_url"] or "").replace("http://", "https://", 1)
+            self.conn.execute(
+                "UPDATE teams SET tag = :tag, logo_url = :logo, rating = :rating WHERE id = :id",
+                {"tag": (t["tag"] or "").strip()[:50] or None, "logo": logo or None, "rating": t["rating"],
+                 "id": self.teams[t["team_id"]]},
+            )
+
     def save_featured(self, featured: list[dict], rosters: dict[int, list[dict]]) -> None:
         self.conn.execute("UPDATE teams SET featured = 0")
         self.conn.execute("DELETE FROM players")
         nicknames = set()
         for t in featured:
             team_id = self.team(t["team_id"], t["name"])
-            self.conn.execute(
-                "UPDATE teams SET featured = 1, tag = :tag, logo_url = :logo, rating = :rating WHERE id = :id",
-                {"tag": (t["tag"] or "").strip()[:50] or None, "logo": t["logo_url"], "rating": t["rating"], "id": team_id},
-            )
+            self.conn.execute("UPDATE teams SET featured = 1 WHERE id = :id", {"id": team_id})
             for p in rosters[t["team_id"]]:
                 nickname = p["nickname"][:50]
                 if nickname in nicknames:
@@ -224,9 +235,12 @@ def sync(log=print) -> int:
     try:
         writer = Writer(conn)
         if teams_and_rosters:
-            writer.save_featured(*teams_and_rosters)
+            teams, featured, rosters = teams_and_rosters
+            writer.save_featured(featured, rosters)
             writer.set_state("last_roster_sync", started)
         added = writer.save_maps(maps)
+        if teams_and_rosters:
+            writer.save_team_info(teams)  # після матчів, щоб охопити й щойно додані команди
         writer.set_state("last_sync", started)
         conn.commit()
     finally:

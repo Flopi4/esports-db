@@ -10,6 +10,7 @@
 import os
 import re
 import sqlite3
+from datetime import date
 from pathlib import Path
 
 BASE_DIR = Path(__file__).parent
@@ -182,8 +183,10 @@ WHERE team_id = :team_id
 """
 
 _MATCHES_SQL = """
-SELECT r.played_on, r.tournament, t.name AS opponent, r.score_for, r.score_against
+SELECT r.played_on, r.tournament, m.tournament_id, m.best_of,
+       t.name AS opponent, t.logo_url AS opponent_logo, r.score_for, r.score_against
 FROM team_results r
+JOIN matches m ON m.id = r.match_id
 JOIN teams t ON t.id = r.opponent_id
 WHERE r.team_id = :team_id
 ORDER BY r.played_on DESC, r.started_at DESC, r.match_id DESC
@@ -200,7 +203,10 @@ def _matches(conn: Database, team_id: int) -> list[dict]:
         {
             "date": str(r["played_on"]),  # MySQL повертає date-об'єкт, SQLite рядок: зводимо до РРРР-ММ-ДД
             "tournament": r["tournament"],
+            "has_page": r["tournament_id"] is not None,  # у демо-даних матчі не прив'язані до турнірів
+            "best_of": r["best_of"],
             "opponent": r["opponent"],
+            "opponent_logo": r["opponent_logo"],
             "score_for": r["score_for"],
             "score_against": r["score_against"],
             "result": f'{r["score_for"]}:{r["score_against"]}',
@@ -209,11 +215,29 @@ def _matches(conn: Database, team_id: int) -> list[dict]:
     ]
 
 
+def _form(conn: Database, team_id: int, limit: int = 5) -> list[str]:
+    """Результати останніх матчів, найновіший перший: W перемога, L поразка, D нічия."""
+    rows = conn.fetchall(
+        "SELECT score_for, score_against FROM team_results WHERE team_id = :id "
+        "ORDER BY played_on DESC, started_at DESC, match_id DESC LIMIT :limit",
+        {"id": team_id, "limit": limit},
+    )
+    return [
+        "W" if r["score_for"] > r["score_against"] else "L" if r["score_for"] < r["score_against"] else "D"
+        for r in rows
+    ]
+
+
+def _roster(conn: Database, team_id: int) -> list[dict]:
+    return conn.fetchall("SELECT nickname, role FROM players WHERE team_id = :id ORDER BY id", {"id": team_id})
+
+
 def _matches_list(conn: Database, where: str, params: dict, limit: int) -> list[dict]:
     """Матчі з назвами обох команд, найновіші першими."""
     rows = conn.fetchall(
         f"""
-        SELECT m.played_on, m.tournament, a.name AS team1, b.name AS team2, m.score1, m.score2, m.best_of
+        SELECT m.played_on, m.tournament, m.tournament_id, a.name AS team1, b.name AS team2,
+               a.logo_url AS logo1, b.logo_url AS logo2, m.score1, m.score2, m.best_of
         FROM matches m
         JOIN teams a ON a.id = m.team1_id
         JOIN teams b ON b.id = m.team2_id
@@ -223,7 +247,9 @@ def _matches_list(conn: Database, where: str, params: dict, limit: int) -> list[
         """,
         {**params, "limit": limit},
     )
-    return [{"date": str(r.pop("played_on")), **r} for r in rows]
+    return [
+        {"date": str(r.pop("played_on")), "has_page": r.pop("tournament_id") is not None, **r} for r in rows
+    ]
 
 
 def recent_matches(limit: int = 6) -> list[dict]:
@@ -236,11 +262,15 @@ def recent_matches(limit: int = 6) -> list[dict]:
 
 
 def status() -> dict:
-    """Звідки дані і коли їх востаннє оновлено (Unix-час)."""
+    """Звідки дані, коли їх востаннє оновлено (Unix-час) і скільки всього в базі."""
     conn = connect()
     try:
         row = conn.fetchone("SELECT value FROM sync_state WHERE name = 'last_sync'")
-        return {"source": DATA_SOURCE, "last_sync": int(row["value"]) if row else None}
+        counts = {
+            table: conn.fetchone(f"SELECT COUNT(*) AS n FROM {table}")["n"]
+            for table in ("matches", "teams", "tournaments", "players")
+        }
+        return {"source": DATA_SOURCE, "last_sync": int(row["value"]) if row else None, "counts": counts}
     finally:
         conn.close()
 
@@ -257,10 +287,10 @@ def list_entities() -> list[str]:
 
 
 def entity_matches(name: str) -> dict | None:
-    """Матчі команди або гравця (у гравця це матчі його команди) + статистика."""
+    """Матчі команди або гравця (у гравця це матчі його команди) + статистика, склад і рейтинг."""
     conn = connect()
     try:
-        team = conn.fetchone("SELECT id, name FROM teams WHERE name = :n", {"n": name})
+        team = conn.fetchone("SELECT id FROM teams WHERE name = :n", {"n": name})
         info = {"name": name, "kind": "team", "team": name, "role": None}
 
         if team is None:
@@ -276,7 +306,20 @@ def entity_matches(name: str) -> dict | None:
         else:
             team_id = team["id"]
 
-        return {**info, **_stats(conn, team_id), "matches": _matches(conn, team_id)}
+        details = conn.fetchone(
+            "SELECT region, logo_url, rating, featured FROM teams WHERE id = :id", {"id": team_id}
+        )
+        rank = None
+        if details.pop("featured") and details["rating"] is not None:
+            higher = conn.fetchone(
+                "SELECT COUNT(*) AS n FROM teams WHERE featured = 1 AND rating > "
+                "(SELECT rating FROM teams WHERE id = :id)", {"id": team_id}
+            )
+            rank = higher["n"] + 1
+        return {
+            **info, **details, "rank": rank, **_stats(conn, team_id),
+            "roster": _roster(conn, team_id), "matches": _matches(conn, team_id),
+        }
     finally:
         conn.close()
 
@@ -288,7 +331,10 @@ def list_teams() -> list[dict]:
             "SELECT id, name, region, status, logo_url, rating FROM teams "
             "WHERE featured = 1 ORDER BY COALESCE(rating, 0) DESC, id"
         )
-        return [{**{k: v for k, v in t.items() if k != "id"}, **_stats(conn, t["id"])} for t in teams]
+        return [
+            {**{k: v for k, v in t.items() if k != "id"}, **_stats(conn, t["id"]), "form": _form(conn, t["id"])}
+            for t in teams
+        ]
     finally:
         conn.close()
 
@@ -299,12 +345,9 @@ def get_team(name: str) -> dict | None:
         team = conn.fetchone("SELECT id, name, region, status FROM teams WHERE name = :n", {"n": name})
         if team is None:
             return None
-        roster = conn.fetchall(
-            "SELECT nickname, role FROM players WHERE team_id = :id ORDER BY id", {"id": team["id"]}
-        )
         return {
             "name": team["name"], "region": team["region"], "status": team["status"],
-            **_stats(conn, team["id"]), "roster": roster,
+            **_stats(conn, team["id"]), "roster": _roster(conn, team["id"]),
         }
     finally:
         conn.close()
@@ -314,7 +357,7 @@ def list_players() -> list[dict]:
     conn = connect()
     try:
         return conn.fetchall(
-            "SELECT p.nickname, p.role, t.name AS team "
+            "SELECT p.nickname, p.role, t.name AS team, t.logo_url, t.rating "
             "FROM players p JOIN teams t ON t.id = p.team_id "
             "ORDER BY COALESCE(t.rating, 0) DESC, p.id"
         )
@@ -385,7 +428,7 @@ def search(query: str, limit: int = 8) -> list[dict]:
             "SELECT p.nickname AS name, t.name AS team, t.logo_url FROM players p JOIN teams t ON t.id = p.team_id"
         )
         tournaments = conn.fetchall(
-            "SELECT t.name, t.discipline, COUNT(m.id) AS matches FROM tournaments t "
+            "SELECT t.name, t.discipline, MAX(m.played_on) AS last_day FROM tournaments t "
             "LEFT JOIN matches m ON m.tournament_id = t.id GROUP BY t.id, t.name, t.discipline"
         )
     finally:
@@ -404,7 +447,9 @@ def search(query: str, limit: int = 8) -> list[dict]:
     for p in players:
         add("player", p, p["team"], True, 0)
     for t in tournaments:
-        add("tournament", t, t["discipline"], False, t["matches"])
+        # новіші турніри першими: замість кількості матчів порівнюємо номер дня
+        day = date.fromisoformat(str(t["last_day"])).toordinal() if t["last_day"] else 0
+        add("tournament", t, t["discipline"], False, day)
 
     found.sort(key=lambda entry: entry[:3])
     return [entry[3] for entry in found[:limit]]
@@ -490,7 +535,7 @@ def get_tournament(name: str) -> dict | None:
         return {
             "name": t["name"], "discipline": t["discipline"], "location": t["location"],
             "prize": t["prize"], "distribution": distribution, "bracket": bracket or None,
-            "matches": _matches_list(conn, "WHERE m.tournament_id = :id", {"id": t["id"]}, 200),
+            "matches": _matches_list(conn, "WHERE m.tournament_id = :id", {"id": t["id"]}, 1000),
         }
     finally:
         conn.close()
