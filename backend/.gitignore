@@ -1,0 +1,4 @@
+esportsdb.sqlite
+.venv/
+__pycache__/
+.env

@@ -1,0 +1,385 @@
+"""Шар роботи з базою даних: MySQL або SQLite.
+
+Яку базу використовувати, визначає змінна MYSQL_DATABASE (див. .env.example):
+  * вказана    -> MySQL
+  * не вказана -> локальний файл esportsdb.sqlite
+
+Усі SQL-запити зібрані в цьому файлі. Вони написані з іменованими параметрами (:name),
+а обгортка Database сама підлаштовує їх під конкретний драйвер.
+"""
+import os
+import re
+import sqlite3
+from pathlib import Path
+
+BASE_DIR = Path(__file__).parent
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv(BASE_DIR / ".env")
+except ImportError:
+    pass  # python-dotenv не встановлено: використовуємо змінні середовища як є
+
+import seed
+
+DB_PATH = BASE_DIR / "esportsdb.sqlite"
+USE_MYSQL = bool(os.getenv("MYSQL_DATABASE"))
+SCHEMA_PATH = BASE_DIR / ("schema_mysql.sql" if USE_MYSQL else "schema.sql")
+
+# Збільшуй це число, коли змінюєш схему
+SCHEMA_VERSION = 3
+
+# Порядок видалення таблиць (спершу ті, що посилаються на інші)
+_DROP_ORDER = ["bracket_matches", "prize_places", "tournaments", "matches", "players", "teams", "schema_version"]
+
+_NAMED_PARAM = re.compile(r":(\w+)")
+
+
+class Database:
+    """Єдиний інтерфейс над SQLite і MySQL: іменовані параметри, рядки у вигляді dict."""
+
+    def __init__(self, conn, mysql: bool):
+        self.conn = conn
+        self.mysql = mysql
+
+    def execute(self, sql: str, params: dict | None = None):
+        if self.mysql:
+            cursor = self.conn.cursor()
+            # PyMySQL очікує %(name)s замість :name
+            cursor.execute(_NAMED_PARAM.sub(r"%(\1)s", sql), params)
+            return cursor
+        return self.conn.execute(sql, params or {})
+
+    def executemany(self, sql: str, rows: list[dict]) -> None:
+        for row in rows:
+            self.execute(sql, row)
+
+    def insert(self, sql: str, params: dict) -> int:
+        """Виконує INSERT і повертає id нового рядка."""
+        return self.execute(sql, params).lastrowid
+
+    def fetchall(self, sql: str, params: dict | None = None) -> list[dict]:
+        return [dict(row) for row in self.execute(sql, params).fetchall()]
+
+    def fetchone(self, sql: str, params: dict | None = None) -> dict | None:
+        row = self.execute(sql, params).fetchone()
+        return dict(row) if row is not None else None
+
+    def run_script(self, text: str) -> None:
+        """Виконує файл зі схемою (кілька команд поспіль)."""
+        if not self.mysql:
+            self.conn.executescript(text)
+            return
+        without_comments = "\n".join(
+            line for line in text.splitlines() if not line.strip().startswith("--")
+        )
+        cursor = self.conn.cursor()
+        for statement in without_comments.split(";"):
+            if statement.strip():
+                cursor.execute(statement)
+
+    def drop_all_tables(self) -> None:
+        """Видаляє лише таблиці EsportsDB (інші таблиці в тій самій базі не чіпає)."""
+        self.execute("DROP VIEW IF EXISTS team_results")
+        for table in _DROP_ORDER:
+            self.execute(f"DROP TABLE IF EXISTS {table}")
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.close()
+
+
+def connect() -> Database:
+    if USE_MYSQL:
+        try:
+            import pymysql
+        except ImportError as error:
+            raise RuntimeError("Не встановлено pymysql. Виконайте: pip install -r requirements.txt") from error
+
+        settings = {
+            "host": os.getenv("MYSQL_HOST", "127.0.0.1"),
+            "port": int(os.getenv("MYSQL_PORT", "3306")),
+            "user": os.getenv("MYSQL_USER", "root"),
+            "password": os.getenv("MYSQL_PASSWORD", ""),
+            "database": os.environ["MYSQL_DATABASE"],
+        }
+        try:
+            conn = pymysql.connect(
+                **settings, charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor
+            )
+        except pymysql.err.OperationalError as error:
+            raise RuntimeError(
+                f"Не вдалося підключитися до MySQL ({settings['host']}:{settings['port']}, "
+                f"база '{settings['database']}', користувач '{settings['user']}'). "
+                f"Перевірте, що сервер запущений і дані в .env правильні. Деталі: {error}"
+            ) from error
+        return Database(conn, mysql=True)
+
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return Database(conn, mysql=False)
+
+
+def rebuild_db() -> dict:
+    """Створює схему і наповнює даними з нуля. Повертає звіт про міграцію.
+    Версію схеми записуємо останньою: якщо наповнення впаде посередині, наступний запуск почне заново."""
+    if not USE_MYSQL:
+        DB_PATH.unlink(missing_ok=True)
+
+    conn = connect()
+    try:
+        if USE_MYSQL:
+            conn.drop_all_tables()
+        conn.run_script(SCHEMA_PATH.read_text(encoding="utf-8"))
+        report = seed.populate(conn)
+        conn.execute("INSERT INTO schema_version (version) VALUES (:v)", {"v": SCHEMA_VERSION})
+        conn.commit()
+        return report
+    finally:
+        conn.close()
+
+
+def _schema_version() -> int | None:
+    conn = connect()
+    try:
+        row = conn.fetchone("SELECT MAX(version) AS v FROM schema_version")
+        return row["v"] if row else None
+    except Exception:
+        return None  # таблиці ще немає
+    finally:
+        conn.close()
+
+
+def init_db(force: bool = False) -> None:
+    version = None if force else _schema_version()
+    if version == SCHEMA_VERSION:
+        return
+    if USE_MYSQL and version is not None:
+        # Не видаляємо таблиці в MySQL мовчки: там згодом житимуть реальні дані користувачів
+        raise RuntimeError(
+            f"Схема в MySQL має версію {version}, а код очікує {SCHEMA_VERSION}. "
+            "Щоб перестворити таблиці (дані буде втрачено), виконайте: python db.py"
+        )
+    rebuild_db()
+
+
+# ---------------------------------------------------------------- команди та гравці
+
+_STATS_SQL = """
+SELECT COUNT(*) AS total,
+       COALESCE(SUM(CASE WHEN score_for >  score_against THEN 1 ELSE 0 END), 0) AS wins,
+       COALESCE(SUM(CASE WHEN score_for <  score_against THEN 1 ELSE 0 END), 0) AS losses,
+       COALESCE(SUM(CASE WHEN score_for =  score_against THEN 1 ELSE 0 END), 0) AS draws
+FROM team_results
+WHERE team_id = :team_id
+"""
+
+_MATCHES_SQL = """
+SELECT r.played_on, r.tournament, t.name AS opponent, r.score_for, r.score_against
+FROM team_results r
+JOIN teams t ON t.id = r.opponent_id
+WHERE r.team_id = :team_id
+ORDER BY r.played_on DESC, r.match_id DESC
+"""
+
+
+def _stats(conn: Database, team_id: int) -> dict:
+    row = conn.fetchone(_STATS_SQL, {"team_id": team_id})
+    return {key: int(value) for key, value in row.items()}  # MySQL повертає SUM як Decimal
+
+
+def _matches(conn: Database, team_id: int) -> list[dict]:
+    return [
+        {
+            "date": str(r["played_on"]),  # MySQL повертає date-об'єкт, SQLite рядок: зводимо до РРРР-ММ-ДД
+            "tournament": r["tournament"],
+            "opponent": r["opponent"],
+            "score_for": r["score_for"],
+            "score_against": r["score_against"],
+            "result": f'{r["score_for"]}:{r["score_against"]}',
+        }
+        for r in conn.fetchall(_MATCHES_SQL, {"team_id": team_id})
+    ]
+
+
+def list_entities() -> list[str]:
+    """Назви всіх команд, потім нікнейми всіх гравців (для пошуку)."""
+    conn = connect()
+    try:
+        teams = [r["name"] for r in conn.fetchall("SELECT name FROM teams ORDER BY id")]
+        players = [r["nickname"] for r in conn.fetchall("SELECT nickname FROM players ORDER BY id")]
+        return teams + players
+    finally:
+        conn.close()
+
+
+def entity_matches(name: str) -> dict | None:
+    """Матчі команди або гравця (у гравця це матчі його команди) + статистика."""
+    conn = connect()
+    try:
+        team = conn.fetchone("SELECT id, name FROM teams WHERE name = :n", {"n": name})
+        info = {"name": name, "kind": "team", "team": name, "role": None}
+
+        if team is None:
+            player = conn.fetchone(
+                "SELECT p.nickname, p.role, t.id AS team_id, t.name AS team "
+                "FROM players p JOIN teams t ON t.id = p.team_id WHERE p.nickname = :n",
+                {"n": name},
+            )
+            if player is None:
+                return None
+            team_id = player["team_id"]
+            info = {"name": name, "kind": "player", "team": player["team"], "role": player["role"]}
+        else:
+            team_id = team["id"]
+
+        return {**info, **_stats(conn, team_id), "matches": _matches(conn, team_id)}
+    finally:
+        conn.close()
+
+
+def list_teams() -> list[dict]:
+    conn = connect()
+    try:
+        return conn.fetchall("SELECT name, region, status FROM teams ORDER BY id")
+    finally:
+        conn.close()
+
+
+def get_team(name: str) -> dict | None:
+    conn = connect()
+    try:
+        team = conn.fetchone("SELECT id, name, region, status FROM teams WHERE name = :n", {"n": name})
+        if team is None:
+            return None
+        roster = conn.fetchall(
+            "SELECT nickname, role FROM players WHERE team_id = :id ORDER BY id", {"id": team["id"]}
+        )
+        return {
+            "name": team["name"], "region": team["region"], "status": team["status"],
+            **_stats(conn, team["id"]), "roster": roster,
+        }
+    finally:
+        conn.close()
+
+
+def list_players() -> list[dict]:
+    conn = connect()
+    try:
+        return conn.fetchall(
+            "SELECT p.nickname, p.role, t.name AS team "
+            "FROM players p JOIN teams t ON t.id = p.team_id ORDER BY p.id"
+        )
+    finally:
+        conn.close()
+
+
+def ranking(min_matches: int = 3) -> list[dict]:
+    """Рейтинг команд за вінрейтом. Усе рахує сама база (GROUP BY по view team_results)."""
+    conn = connect()
+    try:
+        rows = conn.fetchall(
+            """
+            SELECT t.name,
+                   COUNT(*) AS played,
+                   SUM(CASE WHEN r.score_for >  r.score_against THEN 1 ELSE 0 END) AS wins,
+                   SUM(CASE WHEN r.score_for <  r.score_against THEN 1 ELSE 0 END) AS losses,
+                   ROUND(100.0 * SUM(CASE WHEN r.score_for > r.score_against THEN 1 ELSE 0 END)
+                         / COUNT(*), 1) AS winrate
+            FROM team_results r
+            JOIN teams t ON t.id = r.team_id
+            GROUP BY t.id, t.name
+            HAVING COUNT(*) >= :min_matches
+            ORDER BY winrate DESC, played DESC, t.name
+            """,
+            {"min_matches": min_matches},
+        )
+        return [
+            {
+                "name": r["name"], "played": int(r["played"]), "wins": int(r["wins"]),
+                "losses": int(r["losses"]), "winrate": float(r["winrate"]),
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+def search(query: str, limit: int = 10) -> list[str]:
+    """Пошук за частиною назви без урахування регістру.
+    Спершу точні збіги, потім назви, що починаються з запиту, потім решта."""
+    q = query.strip().lower()
+    if not q:
+        return []
+
+    ranked = []
+    for name in list_entities():
+        low = name.lower()
+        if low == q:
+            ranked.append((0, name))
+        elif low.startswith(q):
+            ranked.append((1, name))
+        elif q in low:
+            ranked.append((2, name))
+    ranked.sort(key=lambda item: item[0])  # сортування стабільне: порядок усередині рангу зберігається
+    return [name for _, name in ranked[:limit]]
+
+
+# ---------------------------------------------------------------- турніри
+
+def list_tournaments() -> list[dict]:
+    conn = connect()
+    try:
+        return conn.fetchall("SELECT name, discipline, location, prize FROM tournaments ORDER BY id")
+    finally:
+        conn.close()
+
+
+def get_tournament(name: str) -> dict | None:
+    conn = connect()
+    try:
+        t = conn.fetchone(
+            "SELECT id, name, discipline, location, prize FROM tournaments WHERE name = :n", {"n": name}
+        )
+        if t is None:
+            return None
+
+        distribution = [
+            {"place": r["place"], "cash": r["cash"], "team": r["team_name"]}
+            for r in conn.fetchall(
+                "SELECT place, cash, team_name FROM prize_places "
+                "WHERE tournament_id = :id ORDER BY sort_order",
+                {"id": t["id"]},
+            )
+        ]
+
+        bracket = {
+            r["stage"]: {"t1": r["team1"], "s1": r["score1"], "t2": r["team2"], "s2": r["score2"]}
+            for r in conn.fetchall(
+                "SELECT stage, team1, score1, team2, score2 FROM bracket_matches WHERE tournament_id = :id",
+                {"id": t["id"]},
+            )
+        }
+
+        return {
+            "name": t["name"], "discipline": t["discipline"], "location": t["location"],
+            "prize": t["prize"], "distribution": distribution, "bracket": bracket or None,
+        }
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    # python db.py  ->  перестворити таблиці з нуля (дані буде втрачено) і показати звіт
+    print("База:", "MySQL" if USE_MYSQL else "SQLite")
+    report = rebuild_db()
+    print(f'Рядків у вихідних даних: {report["source_rows"]}')
+    print(f'Унікальних матчів:       {report["unique_matches"]}')
+    print(f'Дублікатів злито:        {report["duplicates_merged"]}')
+    print(f'Команд без опису:        {", ".join(report["unlisted_teams"]) or "—"}')
+    print(f'Суперечливих рахунків:   {len(report["conflicts"])}')
+    for line in report["conflicts"]:
+        print("   !", line)

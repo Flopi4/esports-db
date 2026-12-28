@@ -1,0 +1,22 @@
+[
+  {"name": "Team Falcons", "region": "MENA", "status": "Топ-1 ESL Ranking"},
+  {"name": "Team Spirit", "region": "EEU", "status": "Дворазові чемпіони TI"},
+  {"name": "NAVI", "region": "UA / EEU", "status": "Легендарна організація"},
+  {"name": "Team Liquid", "region": "WEU", "status": "Чемпіони Elite League"},
+  {"name": "Gaimin Gladiators", "region": "WEU", "status": "Домінанти мажорів 2023"},
+  {"name": "Tundra Esports", "region": "WEU", "status": "Топ 1 по ESL ранкед дота"},
+  {"name": "BetBoom Team", "region": "EEU", "status": "Топ-регіональна команда"},
+  {"name": "Xtreme Gaming", "region": "China", "status": "Топ-1 Китаю (Ame)"},
+  {"name": "Aurora Gaming", "region": "SEA", "status": "Лідер Південно-Східної Азії"},
+  {"name": "OG", "region": "WEU", "status": "Єдина команда з двома TI поспіль"},
+  {"name": "Nigma Galaxy", "region": "MENA", "status": "Команда KuroKy"},
+  {"name": "PARIVISION", "region": "EEU", "status": "Новий конкурентний склад"},
+  {"name": "Virtus.pro", "region": "EEU", "status": "Постійний учасник тир-1 сцени"},
+  {"name": "Team Waska", "region": "SA", "status": "Представники Південної Америки"},
+  {"name": "MOUZ", "region": "WEU", "status": "Молодий європейський склад"},
+  {"name": "Heroic", "region": "SA", "status": "Новий тег у Dota 2"},
+  {"name": "GamerLegion", "region": "WEU", "status": "Амбітна організація"},
+  {"name": "Execration", "region": "SEA", "status": "Досвідчений філіппінський тег"},
+  {"name": "Vici Gaming", "region": "China", "status": "Класичний китайський тег"},
+  {"name": "Yakult Brothers", "region": "China", "status": "Нова назва складу Invictus Gaming"}
+]

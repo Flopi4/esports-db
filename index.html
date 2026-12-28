@@ -7,7 +7,7 @@
 <meta name="author" content="Процака Максим">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EsportsDB | Головна</title>
+    <title>DOTABASE | Головна</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -33,9 +33,9 @@
         <div class="game-item">Grand Theft Auto V</div>
     </div>
 </div>
- 
- 
- 
+
+
+
 <div class="sidebar-toggle" onclick="toggleSidebar()">  
     <span></span>
     <span></span>
@@ -51,7 +51,7 @@
                     <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="28" fill="#ffffff" text-anchor="middle">DB</text>
                 </svg>
                 <div style="font-size: 24px; font-weight: bold; color: white; letter-spacing: 1px;">
-                    Esports<span style="color: #00f2fe; text-shadow: 0 0 10px rgba(0,242,254,0.5);">DB</span>
+                    DOTA<span style="color: #00f2fe; text-shadow: 0 0 10px rgba(0,242,254,0.5);">BASE</span>
                 </div>
             </div>
             <ul class="nav-links">
@@ -65,7 +65,7 @@
     </header>
      
     
- 
+
 <main>
 <div class="search-container">
         <h1>Знайди свою команду</h1>
@@ -85,7 +85,7 @@
         
         <div id="searchMessage" style="color: #ff4f4f; margin-top: 15px; min-height: 20px;"></div>
     </div>
- 
+
     <section class="matches-section">
         <div class="matches-header">
             <h2>Матчі дня</h2>
@@ -105,7 +105,7 @@
                 </div>
                 <div class="match-tournament">PGL Wallachia</div>
             </div>
- 
+
             <div class="match-card upcoming" id="navi-liquid-match">
                 <div class="match-status time">17:00</div>
                 <div class="teams-versus">
@@ -115,7 +115,7 @@
                 </div>
                 <div class="match-tournament">DreamLeague S23</div>
             </div>
- 
+
             <div class="match-card upcoming" id="gaimin-tundra-match">
                 <div class="match-status time">20:30</div>
                 <div class="teams-versus">
@@ -131,25 +131,11 @@
             <h2>Найкращі команди сезону</h2>
         </div>
         
-        <div class="grid">
-            <div class="card" id="falcons-card">
-                <h3>Team Falcons</h3>
-                <p style="color: #b0b0b0;">Рейтинг: Топ-1</p>
-                <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 78%</p>
-            </div>
-            <div class="card" id="spirit-card">
-                <h3>Team Spirit</h3>
-                <p style="color: #b0b0b0;">Рейтинг: Топ-2</p>
-                <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 65%</p>
-            </div>
-            <div class="card" id="xtreme-card">
-                <h3>Xtreme Gaming</h3>
-                <p style="color: #b0b0b0;">Рейтинг: Топ-3</p>
-                <p style="color: var(--soft-blue); font-weight: bold; margin-top: 10px;">Вінрейт: 62%</p>
-            </div>
+        <div class="grid" id="topTeams">
+            <p style="color: #b0b0b0;">Завантаження...</p>
         </div>
     </section>
- 
+
     <section class="matches-section">
         <div class="matches-header">
             <h2>Зіркові гравці</h2>
@@ -174,50 +160,35 @@
         </div>
     </section>
 </main>
- 
+
 <script src="js/script.js"></script>
- 
- 
+
+
     
     <footer class="site-footer">
-<div class="footer-container">
-        <div class="footer-column">
-            <h3>USA</h3>
-            <p><span>Розташування:</span> Matawan NJ, 07747</p>
-            <p><span>Номер телефону:</span> +1 732 475 3001</p> 
-            <p><span>Електронна пошта:</span> Info@vabrothers.eu</p>
+        <div class="footer-container">
+            <div class="footer-column highlight">
+                <h3>Контакти</h3>
+                <p><span>Розташування:</span> Львів, Україна</p>
+                <p><span>GitHub:</span> <a href="https://github.com/Flopi4" target="_blank" rel="noopener">github.com/Flopi4</a></p>
+            </div>
+            <div class="footer-column">
+                <h3>Навігація</h3>
+                <ul class="footer-links">
+                    <li><a href="index.html">Головна</a></li>
+                    <li><a href="tournaments.html">Турніри</a></li>
+                    <li><a href="teams.html">Команди</a></li>
+                    <li><a href="players.html">Гравці</a></li>
+                    <li><a href="about.html">Про проєкт</a></li>
+                    <li><a href="contact.html">Контакти</a></li>
+                </ul>
+            </div>
         </div>
- 
-        <div class="footer-column highlight">
-            <h3>Ukraine</h3>
-            <p><span>Розташування:</span> Львів, Україна</p>
-            <p><span>Номер телефону:</span> +380 97 431 2413</p>
-            <p><span>Електронна пошта:</span> info@esportsdb.ua</p>
+        <div class="footer-bottom">
+            &copy; 2026 DOTABASE. Всі права захищені.
         </div>
- 
-        <div class="footer-column">
-            <h3>Poland</h3>
-            <p><span>Розташування:</span> Warszawa, Marszałkowska 89</p>
-            <p><span>Номер телефону:</span> +48 808 274 032</p>
-            <p><span>Електронна пошта:</span> Info@vabrothers.pl</p>
-        </div>
- 
-        <div class="footer-column">
-            <h3>Quick Links</h3>
-            <ul class="footer-links">
-                <li><a href="index.html">Головна</a></li>
-                <li><a href="tournaments.html">Турніри</a></li>
-                <li><a href="players.html">Гравці</a></li>
-                <li><a href="contact.html">Контакти</a></li>
-            </ul>
-        </div>
-    </div>
-    <div class="footer-bottom">
-        &copy; 2026 ESPORTSDB. Всі права захищені.
-    </div>
-</footer>
- 
- 
+    </footer>
+
+
 </body>
 </html>
- 
