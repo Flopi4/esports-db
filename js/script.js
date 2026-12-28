@@ -161,67 +161,121 @@ document.addEventListener("click", (e) => {
 });
 
 // ============================================================
-// Пошук (index.html)
+// Пошук із підказками (index.html)
 // ============================================================
-function performSearch() {
-    const query = document.getElementById("teamSearch").value.toLowerCase().trim();
-    const suggestionsBox = document.getElementById("suggestionsBox");
-    const messageBox = document.getElementById("searchMessage");
+const SEARCH_KINDS = {
+    team: { label: "Команда", icon: "🛡️", url: name => `history.html?team=${encodeURIComponent(name)}` },
+    player: { label: "Гравець", icon: "👤", url: name => `history.html?team=${encodeURIComponent(name)}` },
+    tournament: { label: "Турнір", icon: "🏆", url: name => `tournaments.html?open=${encodeURIComponent(name)}` },
+};
 
-    if (messageBox) messageBox.innerText = "";
-
-    const cards = document.querySelectorAll(".card, .match-card");
-
-    if (query === "") {
-        cards.forEach(card => {
-            card.style.boxShadow = "none";
-            card.style.borderColor = "transparent";
-        });
-        if (suggestionsBox) suggestionsBox.style.display = "none";
-        return;
-    }
-
-    cards.forEach(card => {
-        if (card.innerText.toLowerCase().includes(query)) {
-            card.style.boxShadow = "0 0 15px rgba(0, 242, 254, 0.6)";
-            card.style.borderColor = "#00f2fe";
-        } else {
-            card.style.boxShadow = "none";
-            card.style.borderColor = "transparent";
-        }
-    });
+// Виділяє в назві частину, що збіглася із запитом
+function markMatch(name, query) {
+    const start = name.toLowerCase().indexOf(query.toLowerCase());
+    if (start < 0) return escapeHtml(name);
+    const end = start + query.length;
+    return `${escapeHtml(name.slice(0, start))}<mark>${escapeHtml(name.slice(start, end))}</mark>${escapeHtml(name.slice(end))}`;
 }
 
-async function executeSearch() {
-    const query = document.getElementById("teamSearch").value.trim();
-    const messageBox = document.getElementById("searchMessage");
-
-    if (!query) return;
-
-    try {
-        const data = await apiGet(`/search?q=${encodeURIComponent(query)}`);
-        if (data.results.length > 0) {
-            openDetails(data.results[0]);
-        } else if (messageBox) {
-            messageBox.innerText = "Нічого не знайдено. Перевірте правильність запиту.";
-        }
-    } catch (error) {
-        if (messageBox) {
-            messageBox.innerText = "Сервер недоступний. Спробуйте пізніше.";
-        }
-    }
+function suggestionHtml(item, index, query) {
+    const kind = SEARCH_KINDS[item.kind];
+    const icon = /^https:\/\//.test(item.logo_url || "")
+        ? `<img src="${escapeHtml(item.logo_url)}" alt="" onerror="this.remove()">`
+        : kind.icon;
+    return `
+        <a class="suggestion" id="suggestion-${index}" role="option" aria-selected="false" href="${kind.url(item.name)}">
+            <span class="suggestion-icon">${icon}</span>
+            <span class="suggestion-name">${markMatch(item.name, query)}</span>
+            <span class="suggestion-note">${kind.label} · ${escapeHtml(item.note)}</span>
+        </a>
+    `;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    const searchInput = document.getElementById("teamSearch");
-    if (searchInput) {
-        searchInput.addEventListener("keydown", function (event) {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                executeSearch();
-            }
+    const input = document.getElementById("teamSearch");
+    const box = document.getElementById("suggestionsBox");
+    if (!input || !box) return;
+
+    let timer;
+    let shownQuery = null; // запит, для якого зараз показано підказки
+    let active = -1;
+
+    const items = () => box.querySelectorAll(".suggestion");
+
+    const setOpen = (open) => {
+        box.classList.toggle("open", open);
+        input.setAttribute("aria-expanded", String(open));
+        if (!open) setActive(-1);
+    };
+
+    const setActive = (index) => {
+        active = index;
+        items().forEach((item, i) => {
+            item.classList.toggle("active", i === index);
+            item.setAttribute("aria-selected", String(i === index));
+            if (i === index) item.scrollIntoView({ block: "nearest" });
         });
-    }
+        if (index >= 0) input.setAttribute("aria-activedescendant", `suggestion-${index}`);
+        else input.removeAttribute("aria-activedescendant");
+    };
+
+    const showMessage = (text) => { box.innerHTML = `<div class="suggestion-empty">${text}</div>`; };
+
+    const load = async () => {
+        clearTimeout(timer);
+        const query = input.value.trim();
+        if (!query) {
+            shownQuery = null;
+            box.innerHTML = "";
+            setOpen(false);
+            return;
+        }
+        let results = [];
+        let failed = false;
+        try {
+            results = (await apiGet(`/search?q=${encodeURIComponent(query)}`)).results;
+        } catch (error) {
+            failed = true;
+        }
+        if (input.value.trim() !== query) return; // поки чекали, запит змінився
+
+        if (results.length > 0) box.innerHTML = results.map((item, i) => suggestionHtml(item, i, query)).join("");
+        else showMessage(failed ? "Сервер недоступний. Спробуйте пізніше." : "Нічого не знайдено. Перевірте запит.");
+        shownQuery = failed ? null : query;
+        active = -1;
+        input.removeAttribute("aria-activedescendant");
+        setOpen(true);
+    };
+
+    // Enter або лупа: вибрана підказка, а якщо не вибрано, то перша
+    window.executeSearch = async () => {
+        if (shownQuery !== input.value.trim()) await load();
+        const target = items()[Math.max(active, 0)];
+        if (target && shownQuery) window.location.href = target.href;
+        else input.focus();
+    };
+
+    input.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(load, 200); // чекаємо паузу в наборі, щоб не слати запит на кожну літеру
+    });
+    input.addEventListener("focus", () => { if (box.innerHTML && input.value.trim()) setOpen(true); });
+    input.addEventListener("keydown", (e) => {
+        const count = items().length;
+        if (e.key === "Enter") {
+            e.preventDefault();
+            executeSearch();
+        } else if (e.key === "Escape") {
+            setOpen(false);
+        } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && count > 0) {
+            e.preventDefault();
+            setOpen(true);
+            setActive(e.key === "ArrowDown" ? (active + 1) % count : (active <= 0 ? count : active) - 1);
+        }
+    });
+    document.addEventListener("click", (e) => {
+        if (!e.target.closest(".search-wrapper")) setOpen(false);
+    });
 });
 
 // ============================================================
@@ -459,6 +513,12 @@ window.openTournamentModal = async function (tournamentName) {
     switchTournamentTab("info");
     modal.classList.add("active");
 };
+
+// Посилання з пошуку: tournaments.html?open=Назва одразу відкриває турнір
+document.addEventListener("DOMContentLoaded", () => {
+    const name = new URLSearchParams(window.location.search).get("open");
+    if (name) openTournamentModal(name);
+});
 
 window.closeTournamentModal = function () {
     const modal = document.getElementById("tournamentModal");

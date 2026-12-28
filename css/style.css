@@ -763,10 +763,79 @@ input:focus {
 
 .search-wrapper {
     position: relative;
+    z-index: 50; /* підказки мають бути над картками матчів */
+}
+
+.search-box input {
+    margin-bottom: 0;
 }
 
 .suggestions-box {
     display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: 420px;
+    overflow-y: auto;
+    text-align: left;
+    background: #0d1117;
+    border: 1px solid var(--soft-blue);
+    border-radius: 8px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.suggestions-box.open {
+    display: block;
+}
+
+.suggestion {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 15px;
+    color: white;
+    text-decoration: none;
+}
+
+.suggestion.active,
+.suggestion:hover {
+    background: rgba(79, 172, 254, 0.15);
+}
+
+.suggestion-icon {
+    flex: 0 0 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.suggestion-icon img {
+    max-width: 28px;
+    max-height: 28px;
+}
+
+.suggestion-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.suggestion-name mark {
+    background: none;
+    color: var(--accent);
+    font-weight: bold;
+}
+
+.suggestion-note,
+.suggestion-empty {
+    color: var(--text-gray);
+    font-size: 0.8rem;
+}
+
+.suggestion-empty {
+    padding: 12px 15px;
 }
 
 @media (max-width: 768px) {

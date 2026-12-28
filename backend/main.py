@@ -122,7 +122,7 @@ def entity_matches(name: str):
     return data
 
 
-@app.get("/api/search", summary="Пошук команди або гравця за частиною назви")
+@app.get("/api/search", summary="Пошук команд, гравців і турнірів")
 def search(q: str = Query(..., min_length=1, max_length=50)):
     return {"query": q, "results": db.search(q)}
 

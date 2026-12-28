@@ -8,7 +8,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DOTABASE | Головна</title>
-    <link rel="stylesheet" href="css/style.css?v=2">
+    <link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
     
@@ -74,16 +74,16 @@
         <div class="search-wrapper">
             <div class="search-box">
                 <input type="text" id="teamSearch" placeholder="Пошук команди, турніру, гравця..."
-                       onkeyup="performSearch()">
+                       autocomplete="off" spellcheck="false" maxlength="50" role="combobox"
+                       aria-label="Пошук" aria-expanded="false" aria-controls="suggestionsBox" aria-autocomplete="list">
                 <svg class="search-icon" onclick="executeSearch()" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor: pointer;">
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
             </div>
-            <div id="suggestionsBox" class="suggestions-box"></div>
+            <div id="suggestionsBox" class="suggestions-box" role="listbox"></div>
         </div>
         
-        <div id="searchMessage" style="color: #ff4f4f; margin-top: 15px; min-height: 20px;"></div>
     </div>
 
     <section class="matches-section">
@@ -118,7 +118,7 @@
     </section>
 </main>
 
-<script src="js/script.js?v=2"></script>
+<script src="js/script.js?v=3"></script>
 
 
     

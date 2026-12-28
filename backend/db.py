@@ -354,34 +354,60 @@ def ranking(min_matches: int = 3) -> list[dict]:
         conn.close()
 
 
-def search(query: str, limit: int = 10) -> list[str]:
-    """Пошук за частиною назви без урахування регістру.
-    Спершу точні збіги, потім назви, що починаються з запиту, потім решта."""
-    q = query.strip().lower()
+def _search_rank(query: str, name: str, tag: str | None = None) -> int | None:
+    """Наскільки добре назва відповідає запиту: 0 найкраще, None не підходить."""
+    name, tag = name.lower(), (tag or "").lower()
+    if query in (name, tag):
+        return 0
+    if name.startswith(query) or tag.startswith(query):
+        return 1
+    if any(word.startswith(query) for word in re.split(r"[\W_]+", name)) or f" {query}" in name:
+        return 2
+    # Збіг усередині слова має сенс лише для довшого запиту: "na" не має знаходити "Zero Tenacity"
+    return 3 if len(query) >= 3 and query in name else None
+
+
+def search(query: str, limit: int = 8) -> list[dict]:
+    """Пошук команд, гравців і турнірів без урахування регістру.
+    Спершу точніші збіги, серед однакових провідні команди та ті, що мають більше матчів."""
+    q = " ".join(query.lower().split())
     if not q:
         return []
 
     conn = connect()
     try:
-        # скорочення з OpenDota: "navi" знаходить Natus Vincere
-        tags = {
-            r["name"]: r["tag"].lower()
-            for r in conn.fetchall("SELECT name, tag FROM teams WHERE tag IS NOT NULL AND featured = 1")
-        }
+        teams = conn.fetchall(
+            "SELECT t.name, t.tag, t.logo_url, t.featured, COUNT(r.match_id) AS matches "
+            "FROM teams t LEFT JOIN team_results r ON r.team_id = t.id "
+            "GROUP BY t.id, t.name, t.tag, t.logo_url, t.featured"
+        )
+        players = conn.fetchall(
+            "SELECT p.nickname AS name, t.name AS team, t.logo_url FROM players p JOIN teams t ON t.id = p.team_id"
+        )
+        tournaments = conn.fetchall(
+            "SELECT t.name, t.discipline, COUNT(m.id) AS matches FROM tournaments t "
+            "LEFT JOIN matches m ON m.tournament_id = t.id GROUP BY t.id, t.name, t.discipline"
+        )
     finally:
         conn.close()
 
-    ranked = []
-    for name in list_entities():
-        low = name.lower()
-        if low == q or tags.get(name) == q:
-            ranked.append((0, name))
-        elif low.startswith(q):
-            ranked.append((1, name))
-        elif q in low:
-            ranked.append((2, name))
-    ranked.sort(key=lambda item: item[0])  # сортування стабільне: порядок усередині рангу зберігається
-    return [name for _, name in ranked[:limit]]
+    found = []  # (ранг, провідні першими, більше матчів першими, результат)
+
+    def add(kind: str, row: dict, note: str, featured: bool, matches: int, tag: str | None = None) -> None:
+        rank = _search_rank(q, row["name"], tag)
+        if rank is not None:
+            item = {"kind": kind, "name": row["name"], "note": note, "logo_url": row.get("logo_url")}
+            found.append((rank, not featured, -matches, item))
+
+    for t in teams:
+        add("team", t, f'матчів: {t["matches"]}', bool(t["featured"]), t["matches"], t["tag"])
+    for p in players:
+        add("player", p, p["team"], True, 0)
+    for t in tournaments:
+        add("tournament", t, t["discipline"], False, t["matches"])
+
+    found.sort(key=lambda entry: entry[:3])
+    return [entry[3] for entry in found[:limit]]
 
 
 # ---------------------------------------------------------------- турніри
