@@ -1,6 +1,7 @@
 """Перенесення матчів у хмарну базу TiDB Cloud і перевірка, що сайт із нею працює.
 
 Запуск:  py.exe cloud_db.py
+або      py.exe cloud_db.py HOST USERNAME  (тоді питає лише пароль)
 
 Перший раз питає адресу, користувача і пароль бази й зберігає їх у .env.cloud (у git не потрапляє).
 Далі:
@@ -30,6 +31,9 @@ TEST_USER = 1  # такого Steam ID не існує
 
 
 def ask() -> dict[str, str]:
+    if len(sys.argv) == 3:
+        print("Встав пароль бази і натисни Enter (символи на екрані не з'являються).")
+        return dict(zip(KEYS, [sys.argv[1], "4000", sys.argv[2], getpass.getpass("PASSWORD: ").strip(), NAME, "1"]))
     print("Дані є на сторінці бази в TiDB Cloud, кнопка Connect. Пароль на екрані не з'являється.")
     print("HOST це адреса бази, а не сайту. Вона закінчується на tidbcloud.com")
     while not (host := input("HOST: ").strip()).endswith("tidbcloud.com") or "/" in host:
