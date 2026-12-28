@@ -55,6 +55,21 @@ body {
 .nav-links a { text-decoration: none; color: var(--text-gray); font-weight: 500; transition: 0.3s; }
 .nav-links a:hover { color: var(--accent); }
 
+/* Кнопка меню: з'являється лише на телефоні (створює її js/script.js) */
+.nav-toggle {
+    display: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: rgba(79, 172, 254, 0.1);
+    border: 1px solid var(--soft-blue);
+    border-radius: 8px;
+    color: white;
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
 /* Основний контент */
 main { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
 
@@ -742,22 +757,33 @@ input:focus {
 }
 
 @media (max-width: 768px) {
-    /* 1. Робимо шапку вертикальною */
-    header {
+    /* 1. Меню згортається під кнопку */
+    .navbar {
+        flex-wrap: wrap;
+        padding: 10px 20px;
+    }
+
+    .nav-toggle {
+        display: block;
+    }
+
+    .nav-links {
+        display: none;
         flex-direction: column;
-        text-align: center;
-        padding: 10px;
+        flex-basis: 100%;
+        gap: 0;
+        margin-top: 10px;
+        padding: 0;
     }
 
-    /* 2. Ховаємо навігаційне меню, воно зараз не потрібне */
-    /* Якщо хочеш, щоб воно було, зроби окрему кнопку-бургер пізніше */
-    nav {
-        display: none !important;
+    .nav-links.open {
+        display: flex;
     }
 
-    /* 3. Центруємо логотип */
-    .logo {
-        margin-bottom: 10px;
+    .nav-links a {
+        display: block;
+        padding: 14px 5px;
+        border-top: 1px solid #30363d;
     }
 
     /* 4. Забезпечуємо, щоб текст не вилазив за межі */

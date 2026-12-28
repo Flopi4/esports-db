@@ -338,6 +338,35 @@ def list_tournaments() -> list[dict]:
         conn.close()
 
 
+def _bracket(conn: Database, tournament_id: int) -> dict:
+    """Сітка плей-оф: {"semi1": {...}, "semi2": {...}, "final": {...}} або порожній dict."""
+    return {
+        r["stage"]: {"t1": r["team1"], "s1": r["score1"], "t2": r["team2"], "s2": r["score2"]}
+        for r in conn.fetchall(
+            "SELECT stage, team1, score1, team2, score2 FROM bracket_matches WHERE tournament_id = :id",
+            {"id": tournament_id},
+        )
+    }
+
+
+def team_brackets(name: str) -> list[dict] | None:
+    """Сітки турнірів Dota 2, у яких грала команда. Інші дисципліни пропускаємо:
+    організація (наприклад, NAVI) може мати там зовсім інший склад."""
+    conn = connect()
+    try:
+        if conn.fetchone("SELECT id FROM teams WHERE name = :n", {"n": name}) is None:
+            return None
+        rows = conn.fetchall(
+            "SELECT DISTINCT t.id, t.name FROM tournaments t "
+            "JOIN bracket_matches b ON b.tournament_id = t.id "
+            "WHERE t.discipline = 'Dota 2' AND (b.team1 = :n OR b.team2 = :n) ORDER BY t.id",
+            {"n": name},
+        )
+        return [{"tournament": r["name"], "bracket": _bracket(conn, r["id"])} for r in rows]
+    finally:
+        conn.close()
+
+
 def get_tournament(name: str) -> dict | None:
     conn = connect()
     try:
@@ -356,13 +385,7 @@ def get_tournament(name: str) -> dict | None:
             )
         ]
 
-        bracket = {
-            r["stage"]: {"t1": r["team1"], "s1": r["score1"], "t2": r["team2"], "s2": r["score2"]}
-            for r in conn.fetchall(
-                "SELECT stage, team1, score1, team2, score2 FROM bracket_matches WHERE tournament_id = :id",
-                {"id": t["id"]},
-            )
-        }
+        bracket = _bracket(conn, t["id"])
 
         return {
             "name": t["name"], "discipline": t["discipline"], "location": t["location"],

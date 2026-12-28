@@ -55,6 +55,14 @@ def team(name: str):
     return data
 
 
+@app.get("/api/teams/{name}/brackets", summary="Сітки плей-оф турнірів Dota 2, де грала команда")
+def team_brackets(name: str):
+    data = db.team_brackets(name)
+    if data is None:
+        raise HTTPException(status_code=404, detail=f"Команду '{name}' не знайдено")
+    return data
+
+
 # ---------------------------------------------------------------- гравці
 
 @app.get("/api/players", summary="Список гравців")

@@ -115,6 +115,35 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // ============================================================
+// Меню на телефоні (усі сторінки)
+// ============================================================
+document.addEventListener("DOMContentLoaded", () => {
+    const navbar = document.querySelector(".navbar");
+    const links = navbar?.querySelector(".nav-links");
+    if (!links) return;
+
+    links.id = "navLinks";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "nav-toggle";
+    button.setAttribute("aria-controls", "navLinks");
+
+    const setOpen = (open) => {
+        links.classList.toggle("open", open);
+        button.textContent = open ? "✕" : "☰";
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", open ? "Закрити меню" : "Відкрити меню");
+    };
+
+    setOpen(false);
+    button.addEventListener("click", () => setOpen(!links.classList.contains("open")));
+    document.addEventListener("click", (e) => {
+        if (!navbar.contains(e.target)) setOpen(false);
+    });
+    navbar.insertBefore(button, links);
+});
+
+// ============================================================
 // Бічна панель (index.html)
 // ============================================================
 function toggleSidebar() {
@@ -211,7 +240,7 @@ window.openTeamModal = async function (teamName) {
     document.getElementById("statWins").textContent = "0";
     document.getElementById("statLosses").textContent = "0";
 
-    renderTeamBracket(teamName);
+    renderTeamBrackets(teamName);
     switchModalTab("stats");
     modal.classList.add("active");
 
@@ -247,53 +276,61 @@ window.switchModalTab = function (tabName) {
     panelBracket.classList.toggle("active", !showStats);
 };
 
-// Мініатюрна сітка "Хто проти кого" (поки статична, перенесемо в API наступним кроком)
-function renderTeamBracket(selectedTeam) {
+// Сітки плей-оф турнірів, у яких команда грала (дані з API)
+async function renderTeamBrackets(teamName) {
     const container = document.getElementById("modalBracketContent");
     if (!container) return;
 
-    const bracketData = {
-        semi1: { t1: "Team Falcons", s1: "2", t2: "Team Liquid", s2: "0" },
-        semi2: { t1: "Team Spirit", s1: "2", t2: "Xtreme Gaming", s2: "1" },
-        final: { t1: "Team Falcons", s1: "2", t2: "Team Spirit", s2: "1" }
+    const message = (text) => `<p style="color: var(--text-gray);">${text}</p>`;
+    container.innerHTML = message("Завантаження...");
+
+    let html;
+    try {
+        const brackets = await apiGet(`/teams/${encodeURIComponent(teamName)}/brackets`);
+        html = brackets.length > 0
+            ? brackets.map(item => teamBracketHtml(item, teamName)).join("")
+            : message("У базі немає сіток плей-оф за участю цієї команди.");
+    } catch (error) {
+        html = API_ERROR_HTML;
+    }
+
+    // Поки чекали відповідь, користувач міг відкрити іншу команду
+    if (document.getElementById("modalTeamName").textContent === teamName) {
+        container.innerHTML = html;
+    }
+}
+
+function teamBracketHtml({ tournament, bracket }, selectedTeam) {
+    const teamRow = (team, score, isWinner) => {
+        let cls = "bracket-team";
+        if (team === selectedTeam) cls += " highlight-team";
+        if (isWinner) cls += " highlight-win";
+        return `<div class="${cls}"><span>${escapeHtml(team)}</span><span>${escapeHtml(score)}</span></div>`;
     };
 
     // Переможець визначається за рахунком, а не за позицією
-    const winnerOf = (match) => parseInt(match.s1) > parseInt(match.s2) ? match.t1 : match.t2;
-
-    const teamClass = (team, winner) => {
-        let cls = "bracket-team";
-        if (team === selectedTeam) cls += " highlight-team";
-        if (team === winner) cls += " highlight-win";
-        return cls;
-    };
-
-    const matchHtml = (match, extraStyle = "") => {
-        const winner = winnerOf(match);
-        return `
-            <div class="bracket-match" ${extraStyle ? `style="${extraStyle}"` : ""}>
-                <div class="${teamClass(match.t1, winner)}">
-                    <span>${escapeHtml(match.t1)}</span><span>${escapeHtml(match.s1)}</span>
-                </div>
-                <div class="${teamClass(match.t2, winner)}">
-                    <span>${escapeHtml(match.t2)}</span><span>${escapeHtml(match.s2)}</span>
-                </div>
-            </div>
-        `;
-    };
-
-    container.innerHTML = `
-        <div class="bracket-round">
-            <div class="round-title">Півфінали ВШ</div>
-            ${matchHtml(bracketData.semi1)}
-            ${matchHtml(bracketData.semi2)}
+    const matchHtml = (match) => `
+        <div class="bracket-match">
+            ${teamRow(match.t1, match.s1, match.s1 > match.s2)}
+            ${teamRow(match.t2, match.s2, match.s2 > match.s1)}
         </div>
+    `;
 
-        <div style="color: #30363d; font-weight: bold;">&rarr;</div>
-
-        <div class="bracket-round">
-            <div class="round-title">Фінал Верхньої Сітки</div>
-            ${matchHtml(bracketData.final, "margin-top: 25px;")}
+    return `
+        <p style="color: #8b949e; margin: 15px 0; font-size: 14px;">
+            Плей-оф турніру <strong>${escapeHtml(tournament)}</strong>:
+        </p>
+        <div class="bracket-container">
+            <div class="bracket-round">
+                <div class="round-title">Півфінали</div>
+                ${matchHtml(bracket.semi1)}
+                ${matchHtml(bracket.semi2)}
+            </div>
+            <div style="color: #30363d; font-weight: bold;">&rarr;</div>
+            <div class="bracket-round">
+                <div class="round-title">Гранд-фінал</div>
+                ${matchHtml(bracket.final)}
+            </div>
         </div>
     `;
 }
