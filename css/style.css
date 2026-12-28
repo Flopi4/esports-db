@@ -309,6 +309,11 @@ a.row:hover { background: var(--hover); color: inherit; }
 .logo.big { width: 72px; height: 72px; font-size: 28px; }
 
 .logo.avatar { border-radius: 5px; }
+.player-team { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.filters input { flex: 1; min-width: 180px; max-width: 320px; }
+.filters select { width: auto; }
 
 .hero { flex: none; width: 48px; height: 27px; object-fit: cover; border-radius: 3px; }
 
@@ -456,7 +461,7 @@ input::placeholder, textarea::placeholder { color: var(--text-gray); }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
 textarea { resize: vertical; }
 
-form[hidden] { display: none; }
+[hidden] { display: none !important; }
 #responseText:not(:empty) { margin-top: 12px; }
 .field { margin-bottom: 14px; }
 .field label { display: block; margin-bottom: 5px; color: var(--text-gray); font-size: 13px; }
@@ -534,6 +539,9 @@ form[hidden] { display: none; }
     td .bar { width: 64px; }
     .hero { width: 36px; height: 20px; }
     .hero + span { overflow-wrap: normal; }
+    .player-maps th, .player-maps td { padding: 8px 6px; }
+    .player-maps .logo { display: none; }
+    .player-maps .team { overflow-wrap: normal; }
     .result { min-width: 32px; padding: 2px 6px; }
     td.when { white-space: normal; }
     .logo.big { width: 52px; height: 52px; }

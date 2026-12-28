@@ -46,6 +46,7 @@ function formatDate(iso) {
 // Спільні шматочки сторінок
 // ============================================================
 const teamUrl = (name) => `history.html?team=${encodeURIComponent(name)}`;
+const playerUrl = (name) => `player.html?name=${encodeURIComponent(name)}`;
 const tournamentUrl = (name) => `tournaments.html?open=${encodeURIComponent(name)}`;
 
 // OpenDota має різні команди з однаковою назвою, у базі до них дописано номер: "NaiLong #10121935".
@@ -167,7 +168,9 @@ function tournamentRowHtml(t) {
 }
 
 const playerRowHtml = (p, current) => `
-    <a class="row${p.nickname === current ? " current" : ""}" href="${teamUrl(p.nickname)}">
+    <a class="row${p.nickname === current ? " current" : ""}" data-nick="${escapeHtml(p.nickname.toLowerCase())}"
+        data-role="${escapeHtml(p.role || "")}" href="${playerUrl(p.nickname)}">
+        ${logoHtml(p.nickname, p.avatar_url, "avatar")}
         <span class="grow">${escapeHtml(p.nickname)}</span>
         ${p.role ? `<span class="role">${escapeHtml(p.role)}</span>` : ""}
     </a>
@@ -246,8 +249,9 @@ async function playersHtml() {
         if (!teams.has(p.team)) teams.set(p.team, []);
         teams.get(p.team).push(p);
     }
+    setupPlayerFilter();
     return [...teams].map(([team, players]) => `
-        <section class="panel">
+        <section class="panel" data-team="${escapeHtml(team.toLowerCase())}">
             <div class="panel-head">
                 ${logoHtml(team, players[0].logo_url)}
                 <h2><a href="${teamUrl(team)}">${escapeHtml(team)}</a></h2>
@@ -256,6 +260,29 @@ async function playersHtml() {
             <div>${players.map(p => playerRowHtml(p)).join("")}</div>
         </section>
     `).join("") || messageHtml("Гравців поки немає.");
+}
+
+function setupPlayerFilter() {
+    const nick = document.getElementById("playerFilter");
+    const role = document.getElementById("roleFilter");
+    const empty = document.getElementById("playersEmpty");
+    const apply = () => {
+        const text = nick.value.trim().toLowerCase();
+        let found = 0;
+        for (const panel of document.querySelectorAll("#playersPage .panel")) {
+            // Збіг із назвою команди показує весь її склад
+            const wholeTeam = panel.dataset.team.includes(text);
+            let visible = 0;
+            for (const row of panel.querySelectorAll(".row")) {
+                row.hidden = !((wholeTeam || row.dataset.nick.includes(text)) && (!role.value || row.dataset.role === role.value));
+                if (!row.hidden) visible++;
+            }
+            panel.hidden = visible === 0;
+            found += visible;
+        }
+        empty.hidden = found > 0;
+    };
+    nick.oninput = role.onchange = apply;
 }
 
 // ============================================================
@@ -403,15 +430,17 @@ async function teamPageHtml() {
         return messageHtml(`«${escapeHtml(name)}» немає в базі. <a class="link" href="teams.html">Усі команди</a>`);
     }
 
-    const isPlayer = data.kind === "player";
+    if (data.kind === "player") {  // старі посилання на гравців
+        window.location.replace(playerUrl(data.name));
+        return messageHtml("Завантаження...");
+    }
+
     const title = shortName(data.name);
     document.title = `${title} | DOTABASE`;
-    document.querySelector(`.nav-links a[href="${isPlayer ? "players" : "teams"}.html"]`)?.classList.add("active");
+    document.querySelector(`.nav-links a[href="teams.html"]`)?.classList.add("active");
 
-    const brackets = isPlayer ? [] : await apiGet(`/teams/${encodeURIComponent(name)}/brackets`);
-    const subtitle = isPlayer
-        ? `Гравець команди <a class="link" href="${teamUrl(data.team)}">${escapeHtml(data.team)}</a>${data.role ? ` · ${escapeHtml(data.role)}` : ""}`
-        : [data.region, "Dota 2"].filter(Boolean).map(escapeHtml).join(" · ");
+    const brackets = await apiGet(`/teams/${encodeURIComponent(name)}/brackets`);
+    const subtitle = [data.region, "Dota 2"].filter(Boolean).map(escapeHtml).join(" · ");
     const recent = data.matches.slice(0, 10).map(m => resultOf(m.score_for, m.score_against));
 
     const stats = [
@@ -432,12 +461,12 @@ async function teamPageHtml() {
            </table>${more}`
         : messageHtml("Матчів у базі поки немає.");
 
-    const user = isPlayer ? null : await currentUser;
+    const user = await currentUser;
 
     // Кнопки з'являться на сторінці після повернення з цієї функції
     let shown = MATCHES_STEP;
     document.getElementById("teamPage").onclick = (e) => {
-        if (e.target.id === "favoriteTeam") toggleFavorite(e.target, user, data.team);
+        if (e.target.id === "favorite") toggleFavorite(e.target, user, "favorites", data.team);
         if (e.target.id !== "moreMatches") return;
         document.getElementById("teamMatches").insertAdjacentHTML("beforeend",
             data.matches.slice(shown, shown + MATCHES_STEP).map(teamMatchRowHtml).join(""));
@@ -446,24 +475,20 @@ async function teamPageHtml() {
     };
 
     return `
-        <p class="crumbs">${isPlayer
-            ? '<a class="link" href="players.html">Гравці</a>'
-            : '<a class="link" href="teams.html">Команди</a>'} / ${escapeHtml(title)}</p>
+        <p class="crumbs"><a class="link" href="teams.html">Команди</a> / ${escapeHtml(title)}</p>
         <div class="profile">
             ${logoHtml(data.team, data.logo_url, "big")}
             <div class="grow"><h1>${escapeHtml(title)}</h1><span class="muted">${subtitle}</span></div>
-            ${recent.length ? `<div><p class="muted small" style="margin-bottom: 4px;">${isPlayer ? "Форма команди" : "Форма"}, найновіший матч ліворуч</p>${formHtml(recent)}</div>` : ""}
-            ${favoriteButtonHtml(user, data.team)}
+            ${recent.length ? `<div><p class="muted small" style="margin-bottom: 4px;">Форма, найновіший матч ліворуч</p>${formHtml(recent)}</div>` : ""}
+            ${favoriteButtonHtml(user, "favorites", data.team)}
         </div>
         <div class="stats">${stats}</div>
         <div class="layout">
             <div class="stack">
-                ${panelHtml(isPlayer ? `Матчі ${escapeHtml(data.team)}` : "Матчі", matches,
-                    isPlayer ? '<span class="muted">матчі команди, не особиста статистика</span>' : "")}
+                ${panelHtml("Матчі", matches)}
             </div>
             <div class="stack">
-                ${data.roster.length ? panelHtml(isPlayer ? `Склад ${escapeHtml(data.team)}` : "Склад",
-                    data.roster.map(p => playerRowHtml(p, isPlayer ? data.name : null)).join("")) : ""}
+                ${data.roster.length ? panelHtml("Склад", data.roster.map(p => playerRowHtml(p)).join("")) : ""}
                 ${brackets.map(b => panelHtml(`Плей-оф: ${escapeHtml(b.tournament)}`, bracketHtml(b.bracket))).join("")}
                 ${data.matches.length ? panelHtml("Останні турніри", teamTournamentsHtml(data.matches), '<span class="muted">В – Н – П</span>') : ""}
             </div>
@@ -486,20 +511,21 @@ function showUserLink(user) {
 
 document.addEventListener("DOMContentLoaded", async () => showUserLink(await currentUser));
 
-function favoriteButtonHtml(user, team) {
+// list: "favorites" (команди) або "favorite_players"
+function favoriteButtonHtml(user, list, name) {
     if (!user) return "";
-    const added = user.favorites.includes(team);
-    return `<button class="btn ghost" type="button" id="favoriteTeam" aria-pressed="${added}">${
+    const added = user[list].includes(name);
+    return `<button class="btn ghost" type="button" id="favorite" aria-pressed="${added}">${
         added ? "★ В улюблених" : "☆ В улюблені"}</button>`;
 }
 
-async function toggleFavorite(button, user, team) {
-    const added = user.favorites.includes(team);
+async function toggleFavorite(button, user, list, name) {
+    const added = user[list].includes(name);
     button.disabled = true;
     try {
-        await apiSend(added ? "DELETE" : "PUT", `/me/favorites/${encodeURIComponent(team)}`);
-        user.favorites = added ? user.favorites.filter(name => name !== team) : [...user.favorites, team];
-        button.outerHTML = favoriteButtonHtml(user, team);
+        await apiSend(added ? "DELETE" : "PUT", `/me/${list.replace("_", "-")}/${encodeURIComponent(name)}`);
+        user[list] = added ? user[list].filter(other => other !== name) : [...user[list], name];
+        button.outerHTML = favoriteButtonHtml(user, list, name);
     } catch (error) {
         console.error(error);
         button.disabled = false;
@@ -585,13 +611,14 @@ function averagesHtml(a) {
         `<div class="row"><span class="grow muted">${label}</span><b class="num">${value}</b></div>`).join("");
 }
 
-function favoritesHtml({ teams, matches }) {
+function favoritesHtml({ teams, players, matches }) {
     const list = teams.map(t => `
         <a class="row" href="${teamUrl(t.name)}">
             ${logoHtml(t.name, t.logo_url)}<span class="grow">${escapeHtml(shortName(t.name))}</span>${formHtml(t.form)}
         </a>`).join("")
         || messageHtml('Поки порожньо. Відкрийте <a class="link" href="teams.html">команду</a> й натисніть «В улюблені».');
     return panelHtml("Улюблені команди", list)
+        + (players.length ? panelHtml("Улюблені гравці", players.map(p => playerRowHtml(p)).join("")) : "")
         + (matches.length ? panelHtml("Матчі улюблених", `<div class="compact">${matchListHtml(matches)}</div>`) : "");
 }
 
@@ -678,6 +705,103 @@ async function profilePageHtml() {
 }
 
 // ============================================================
+// Сторінка гравця (player.html?name=Нік)
+// ============================================================
+function playerMapsHtml(maps) {
+    return `<table class="player-maps">
+        <thead><tr>
+            <th>Герой</th><th>Результат</th><th class="num" title="Вбивства / смерті / допомоги">K / D / A</th>
+            <th class="num opt" title="Золото за хвилину">GPM</th><th class="num opt" title="Досвід за хвилину">XPM</th>
+            <th>Суперник</th><th class="opt">Турнір</th><th class="num opt">Коли</th>
+        </tr></thead>
+        <tbody>${maps.map(m => `
+            <tr>
+                <td>${heroHtml(m.hero)}</td>
+                <td><span class="result ${wonClass(m.won)}">${m.won ? "В" : "П"}</span></td>
+                <td class="num"><span class="win">${m.kills}</span> / <span class="loss">${m.deaths}</span> / ${m.assists}</td>
+                <td class="num opt">${m.gold_per_min ?? "–"}</td>
+                <td class="num opt">${m.xp_per_min ?? "–"}</td>
+                <td>${teamHtml(m.opponent, m.opponent_logo)}</td>
+                <td class="opt small">${eventHtml(m)}</td>
+                <td class="num opt muted small">${escapeHtml(timeAgo(m.started_at))}</td>
+            </tr>`).join("")}
+        </tbody></table>`;
+}
+
+async function playerPageHtml() {
+    const name = new URLSearchParams(window.location.search).get("name");
+    if (!name) return messageHtml('Гравця не вибрано. <a class="link" href="players.html">Усі гравці</a>');
+
+    const path = `/players/${encodeURIComponent(name)}`;
+    let player;
+    try {
+        player = await apiGet(path);
+    } catch (error) {
+        if (error.message !== "API 404") throw error;
+        return messageHtml(`Гравця «${escapeHtml(name)}» немає серед складів провідних команд. <a class="link" href="players.html">Усі гравці</a>`);
+    }
+    document.title = `${player.nickname} | DOTABASE`;
+    document.querySelector('.nav-links a[href="players.html"]')?.classList.add("active");
+
+    // undefined: OpenDota не відповіла, null: статистики для цього гравця не буває (демо-дані)
+    const [stats, user] = await Promise.all([
+        apiGet(`${path}/stats`).catch(error => { console.error(error); return undefined; }),
+        currentUser,
+    ]);
+    const canFavorite = user && player.account_id;
+    document.getElementById("playerPage").onclick = (e) => {
+        if (e.target.id === "favorite") toggleFavorite(e.target, user, "favorite_players", player.nickname);
+    };
+
+    const head = `
+        <p class="crumbs"><a class="link" href="players.html">Гравці</a> / ${escapeHtml(player.nickname)}</p>
+        <div class="profile">
+            ${logoHtml(player.nickname, player.avatar_url, "big avatar")}
+            <div class="grow">
+                <h1>${escapeHtml(player.nickname)}</h1>
+                <div class="player-team">${teamHtml(player.team, player.logo_url)}${player.role ? `<span class="role">${escapeHtml(player.role)}</span>` : ""}</div>
+            </div>
+            ${canFavorite ? favoriteButtonHtml(user, "favorite_players", player.nickname) : ""}
+        </div>`;
+    const teammates = player.roster.length > 1
+        ? panelHtml(`Склад ${escapeHtml(shortName(player.team))}`, player.roster.map(p => playerRowHtml(p, player.nickname)).join(""))
+        : "";
+
+    const total = stats ? stats.wins + stats.losses : 0;
+    if (!total) {
+        const text = stats === undefined
+            ? '<p class="message error">OpenDota зараз не відповідає. Спробуйте за кілька хвилин.</p>'
+            : messageHtml(`Особистої статистики немає. <a class="link" href="${teamUrl(player.team)}">Матчі команди</a>`);
+        return `${head}<div class="layout"><div>${panelHtml("Офіційні карти", text)}</div><div class="stack">${teammates}</div></div>`;
+    }
+
+    const a = stats.averages;
+    const since = new Date(stats.since * 1000).toLocaleDateString("uk-UA", { timeZone: "UTC" });
+    const kda = (a.kills + a.assists) / Math.max(a.deaths, 1);
+    return `
+        ${head}
+        <div class="stats">
+            ${statHtml(number(total), `${plural(total, "офіційна карта", "офіційні карти", "офіційних карт")} з ${since}`)}
+            ${statHtml(percent(stats.wins, total), "вінрейт", barHtml(stats))}
+            ${statHtml(`<span class="win">${stats.wins}</span> – <span class="loss">${stats.losses}</span>`, "перемоги, поразки")}
+            ${statHtml(kda.toFixed(2), "KDA: (вбивства + допомоги) / смерті")}
+            ${statHtml(stats.heroes_played, plural(stats.heroes_played, "герой зіграний", "герої зіграні", "героїв зіграно"))}
+        </div>
+        <div class="layout">
+            <div class="stack">
+                ${panelHtml("Останні офіційні карти", playerMapsHtml(stats.matches),
+                    `<span class="muted">OpenDota, ${escapeHtml(timeAgo(stats.loaded_at))}</span>`)}
+                ${panelHtml("Найчастіші герої", myHeroesHtml(stats.heroes))}
+            </div>
+            <div class="stack">
+                ${panelHtml("У середньому за карту", averagesHtml(a))}
+                ${teammates}
+            </div>
+        </div>
+    `;
+}
+
+// ============================================================
 // Запуск: кожна сторінка має лише свої контейнери
 // ============================================================
 document.addEventListener("DOMContentLoaded", () => {
@@ -693,6 +817,7 @@ document.addEventListener("DOMContentLoaded", () => {
     fillPage("playersPage", playersHtml);
     fillPage("tournamentsPage", tournamentsHtml);
     fillPage("teamPage", teamPageHtml);
+    fillPage("playerPage", playerPageHtml);
     fillPage("profilePage", profilePageHtml);
 });
 
@@ -701,7 +826,7 @@ document.addEventListener("DOMContentLoaded", () => {
 // ============================================================
 const SEARCH_KINDS = {
     team: { label: "Команда", url: name => teamUrl(name) },
-    player: { label: "Гравець", url: name => teamUrl(name) },
+    player: { label: "Гравець", url: name => playerUrl(name) },
     tournament: { label: "Турнір", url: name => tournamentUrl(name) },
 };
 

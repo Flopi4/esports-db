@@ -24,6 +24,8 @@ CREATE TABLE players (
     nickname VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     role VARCHAR(20) NULL,
     team_id INT NOT NULL,
+    account_id BIGINT NULL,
+    avatar_url VARCHAR(300) NULL,
     UNIQUE KEY uq_players_nickname (nickname),
     CONSTRAINT fk_players_team FOREIGN KEY (team_id) REFERENCES teams (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

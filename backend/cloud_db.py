@@ -124,6 +124,7 @@ def queries() -> dict:
         "команда": lambda: db.get_team(team),
         "сітки команди": lambda: db.team_brackets(team),
         "гравці": db.list_players,
+        "гравець": lambda: db.get_player(player["nickname"]),
         "останні матчі": lambda: db.recent_matches(20),
         "назви": db.list_entities,
         "матчі команди": lambda: db.entity_matches(team),

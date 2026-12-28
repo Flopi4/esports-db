@@ -66,17 +66,56 @@ def fetch_teams_and_rosters(log) -> tuple[list[dict], list[dict], dict[int, list
     teams = fetch("/teams")
     active = [t for t in teams if t["name"] and (t["last_match_time"] or 0) > now - FEATURED_ACTIVE]
     featured = sorted(active, key=lambda t: -t["rating"])[:FEATURED_COUNT]
-    roles = {p["account_id"]: ROLES.get(p.get("fantasy_role")) for p in fetch("/proPlayers")}
+    pros = {p["account_id"]: p for p in fetch("/proPlayers")}
 
-    rosters = {}
-    for team in featured:
-        rosters[team["team_id"]] = [
-            {"nickname": p["name"].strip(), "role": roles.get(p["account_id"])}
+    members = {
+        team["team_id"]: [
+            {"account_id": p["account_id"], "name": p["name"]}
             for p in fetch(f"/teams/{team['team_id']}/players")
             if p["is_current_team_member"] and (p["name"] or "").strip()
         ]
+        for team in featured
+    }
+    # OpenDota не завжди позначає поточний склад. Якщо в ньому не п'ятеро, беремо тих, хто грав останню карту
+    complete = {p["account_id"] for players in members.values() if len(players) == 5 for p in players}
+    for team_id, players in members.items():
+        if len(players) != 5:
+            lineup = fetch_last_lineup(team_id)
+            substitutes = [p for p in lineup if p["account_id"] in complete]
+            if len(substitutes) <= 2:  # більше: це не заміни, а той самий склад під новою назвою
+                lineup = [p for p in lineup if p not in substitutes]
+            if len(lineup) > len(players) or len(players) > 5 and lineup:
+                members[team_id] = lineup
+
+    # Гравець належить команді, за яку грав останньою
+    rosters, taken = {}, set()
+    for team in sorted(featured, key=lambda t: -t["last_match_time"]):
+        team_id = team["team_id"]
+        rosters[team_id] = []
+        for p in members[team_id]:
+            pro = pros.get(p["account_id"], {})
+            nickname = (pro.get("name") or p["name"] or "").strip()
+            if nickname and p["account_id"] not in taken:
+                taken.add(p["account_id"])
+                rosters[team_id].append({
+                    "nickname": nickname, "role": ROLES.get(pro.get("fantasy_role")), "account_id": p["account_id"],
+                    "avatar": pro.get("avatarfull"),
+                })
     log(f"  команд: {len(featured)}, гравців: {sum(map(len, rosters.values()))}")
     return teams, featured, rosters
+
+
+def fetch_last_lineup(team_id: int) -> list[dict]:
+    """Хто грав за команду в її останній карті."""
+    maps = fetch(f"/teams/{team_id}/matches")
+    if not maps:
+        return []
+    last = max(maps, key=lambda m: m["start_time"])
+    return [
+        {"account_id": p["account_id"], "name": p.get("name") or p.get("personaname")}
+        for p in fetch(f"/matches/{last['match_id']}")["players"]
+        if p.get("account_id") and (p["player_slot"] < 128) == last["radiant"]
+    ]
 
 
 def _day(timestamp: int) -> str:
@@ -153,8 +192,10 @@ class Writer:
                     continue
                 nicknames.add(nickname)
                 self.conn.execute(
-                    "INSERT INTO players (nickname, role, team_id) VALUES (:n, :r, :t)",
-                    {"n": nickname, "r": p["role"], "t": team_id},
+                    "INSERT INTO players (nickname, role, team_id, account_id, avatar_url) "
+                    "VALUES (:n, :r, :t, :account, :avatar)",
+                    {"n": nickname, "r": p["role"], "t": team_id, "account": p["account_id"],
+                     "avatar": p["avatar"]},
                 )
 
     def save_maps(self, maps: list[dict]) -> int:

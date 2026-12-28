@@ -34,7 +34,15 @@ SCHEMA_PATH = BASE_DIR / ("schema_mysql.sql" if USE_MYSQL else "schema.sql")
 USERS_SCHEMA_PATH = BASE_DIR / "schema_users.sql"
 
 # Збільшуй це число, коли змінюєш схему
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
+# Зміни, які можна внести без втрати даних: версія -> команди, що оновлюють попередню
+MIGRATIONS = {
+    5: [
+        "ALTER TABLE players ADD COLUMN account_id BIGINT",
+        "ALTER TABLE players ADD COLUMN avatar_url VARCHAR(300)",
+        "DELETE FROM sync_state WHERE name = 'last_roster_sync'",  # склади завантажаться заново, вже з ID
+    ],
+}
 
 # Порядок видалення таблиць (спершу ті, що посилаються на інші)
 _DROP_ORDER = ["sync_state", "bracket_matches", "prize_places", "match_maps", "matches", "tournaments",
@@ -170,8 +178,22 @@ def init_db(force: bool = False) -> None:
         conn.close()
 
 
+def _migrate(version: int) -> None:
+    conn = connect()
+    try:
+        for sql in MIGRATIONS[version]:
+            conn.execute(sql)
+        conn.execute("UPDATE schema_version SET version = :v", {"v": version})
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def _init_matches(force: bool) -> None:
     version = None if force else _schema_version()
+    while version is not None and version + 1 in MIGRATIONS:
+        _migrate(version + 1)
+        version += 1
     if version == SCHEMA_VERSION:
         return
     if USE_MYSQL and version is not None:
@@ -241,7 +263,9 @@ def _form(conn: Database, team_id: int, limit: int = 5) -> list[str]:
 
 
 def _roster(conn: Database, team_id: int) -> list[dict]:
-    return conn.fetchall("SELECT nickname, role FROM players WHERE team_id = :id ORDER BY id", {"id": team_id})
+    return conn.fetchall(
+        "SELECT nickname, role, avatar_url FROM players WHERE team_id = :id ORDER BY id", {"id": team_id}
+    )
 
 
 def _matches_list(conn: Database, where: str, params: dict, limit: int) -> list[dict]:
@@ -369,10 +393,45 @@ def list_players() -> list[dict]:
     conn = connect()
     try:
         return conn.fetchall(
-            "SELECT p.nickname, p.role, t.name AS team, t.logo_url, t.rating "
+            "SELECT p.nickname, p.role, p.avatar_url, t.name AS team, t.logo_url, t.rating "
             "FROM players p JOIN teams t ON t.id = p.team_id "
             "ORDER BY COALESCE(t.rating, 0) DESC, p.id"
         )
+    finally:
+        conn.close()
+
+
+def get_player(name: str) -> dict | None:
+    conn = connect()
+    try:
+        player = conn.fetchone(
+            "SELECT p.nickname, p.role, p.account_id, p.avatar_url, p.team_id, "
+            "t.name AS team, t.logo_url, t.rating "
+            "FROM players p JOIN teams t ON t.id = p.team_id WHERE p.nickname = :name",
+            {"name": name},
+        )
+        if player is None:
+            return None
+        roster = _roster(conn, player.pop("team_id"))
+        return {**player, "roster": roster}
+    finally:
+        conn.close()
+
+
+def map_details(map_ids: list[int]) -> dict[int, dict]:
+    """Турнір, команди та переможець для карт, які є в базі."""
+    if not map_ids:
+        return {}
+    conn = connect()
+    try:
+        rows = conn.fetchall(
+            "SELECT mm.map_id, mm.winner_team_id, m.tournament, m.tournament_id, m.team1_id, "
+            "a.name AS team1, b.name AS team2, a.logo_url AS logo1, b.logo_url AS logo2 "
+            "FROM match_maps mm JOIN matches m ON m.id = mm.match_id "
+            "JOIN teams a ON a.id = m.team1_id JOIN teams b ON b.id = m.team2_id "
+            f"WHERE mm.map_id IN ({', '.join(str(int(i)) for i in map_ids)})"
+        )
+        return {r["map_id"]: r for r in rows}
     finally:
         conn.close()
 
@@ -437,7 +496,7 @@ def search(query: str, limit: int = 8) -> list[dict]:
             "GROUP BY t.id, t.name, t.tag, t.logo_url, t.featured"
         )
         players = conn.fetchall(
-            "SELECT p.nickname AS name, t.name AS team, t.logo_url FROM players p JOIN teams t ON t.id = p.team_id"
+            "SELECT p.nickname AS name, t.name AS team, COALESCE(p.avatar_url, t.logo_url) AS logo_url FROM players p JOIN teams t ON t.id = p.team_id"
         )
         tournaments = conn.fetchall(
             "SELECT t.name, t.discipline, MAX(m.played_on) AS last_day FROM tournaments t "
@@ -630,9 +689,16 @@ def favorites(steam_id: int, matches: int = 10) -> dict:
             "WHERE f.steam_id = :id ORDER BY COALESCE(t.rating, 0) DESC, t.name",
             {"id": steam_id},
         )
+        players = conn.fetchall(
+            "SELECT p.nickname, p.role, p.avatar_url, t.name AS team FROM favorite_players f "
+            "JOIN players p ON p.account_id = f.account_id JOIN teams t ON t.id = p.team_id "
+            "WHERE f.steam_id = :id ORDER BY p.nickname",
+            {"id": steam_id},
+        )
         mine = "(SELECT team_name FROM favorite_teams WHERE steam_id = :id)"
         return {
             "matches": _matches_list(conn, f"WHERE a.name IN {mine} OR b.name IN {mine}", {"id": steam_id}, matches),
+            "players": players,
             "teams": [{"form": _form(conn, t.pop("id")), **t} for t in teams],
         }
     finally:
@@ -659,6 +725,41 @@ def add_favorite(steam_id: int, team: str) -> bool:
 
 def remove_favorite(steam_id: int, team: str) -> None:
     _run("DELETE FROM favorite_teams WHERE steam_id = :id AND team_name = :team", {"id": steam_id, "team": team})
+
+
+def favorite_player_names(steam_id: int) -> list[str]:
+    conn = connect()
+    try:
+        rows = conn.fetchall(
+            "SELECT p.nickname FROM favorite_players f JOIN players p ON p.account_id = f.account_id "
+            "WHERE f.steam_id = :id ORDER BY p.nickname", {"id": steam_id}
+        )
+        return [r["nickname"] for r in rows]
+    finally:
+        conn.close()
+
+
+def add_favorite_player(steam_id: int, account_id: int) -> bool:
+    conn = connect()
+    try:
+        params = {"id": steam_id, "account": account_id}
+        rows = conn.fetchall("SELECT account_id FROM favorite_players WHERE steam_id = :id", {"id": steam_id})
+        if any(r["account_id"] == account_id for r in rows):
+            return True
+        if len(rows) >= MAX_FAVORITES:
+            return False
+        conn.execute("INSERT INTO favorite_players (steam_id, account_id) VALUES (:id, :account)", params)
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def remove_favorite_player(steam_id: int, account_id: int) -> None:
+    _run(
+        "DELETE FROM favorite_players WHERE steam_id = :id AND account_id = :account",
+        {"id": steam_id, "account": account_id},
+    )
 
 
 # ---------------------------------------------------------------- повідомлення з форми контактів

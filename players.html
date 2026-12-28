@@ -7,7 +7,7 @@
     <meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
     <meta name="author" content="Процака Максим">
     <title>Гравці | DOTABASE</title>
-    <link rel="stylesheet" href="css/style.css?v=13">
+    <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
     <header class="navbar">
@@ -48,6 +48,16 @@
             <h1>Гравці</h1>
             <span class="muted">Поточні склади провідних команд</span>
         </div>
+        <div class="filters">
+            <input type="search" id="playerFilter" placeholder="Нік або команда" aria-label="Нік або команда">
+            <select id="roleFilter" aria-label="Роль">
+                <option value="">Усі ролі</option>
+                <option>Mid</option>
+                <option>Core</option>
+                <option>Support</option>
+            </select>
+        </div>
+        <p class="message" id="playersEmpty" hidden>Нікого не знайдено.</p>
         <div class="panel-grid" id="playersPage"><p class="message">Завантаження...</p></div>
     </main>
 
@@ -63,6 +73,6 @@
         </div>
     </footer>
 
-    <script src="js/script.js?v=11"></script>
+    <script src="js/script.js?v=12"></script>
 </body>
 </html>

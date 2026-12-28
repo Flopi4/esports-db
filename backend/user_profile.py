@@ -152,6 +152,7 @@ def me(user: dict | None = Depends(auth.current_user)):
     return {
         "account_id": _account_id(user), "name": user["name"], "avatar_url": user["avatar_url"],
         "favorites": db.favorite_names(user["steam_id"]),
+        "favorite_players": db.favorite_player_names(user["steam_id"]),
     }
 
 
@@ -183,7 +184,7 @@ def refresh(user: dict = Depends(auth.require_user)):
     return {"status": "ok"}
 
 
-@router.get("/favorites", summary="Улюблені команди та їхні останні матчі")
+@router.get("/favorites", summary="Улюблені команди, їхні останні матчі та улюблені гравці")
 def favorites(user: dict = Depends(auth.require_user)):
     return db.favorites(user["steam_id"])
 
@@ -198,4 +199,26 @@ def add_favorite(team: str, user: dict = Depends(auth.require_user)):
 @router.delete("/favorites/{team:path}", summary="Прибрати улюблену команду", dependencies=[Depends(auth.same_site)])
 def remove_favorite(team: str, user: dict = Depends(auth.require_user)):
     db.remove_favorite(user["steam_id"], team)
+    return {"status": "ok"}
+
+
+def _pro_account(player: str) -> int:
+    data = db.get_player(player)
+    if data is None or data["account_id"] is None:
+        raise HTTPException(status_code=404, detail="Такого гравця немає")
+    return data["account_id"]
+
+
+@router.put("/favorite-players/{player:path}", summary="Додати улюбленого гравця",
+            dependencies=[Depends(auth.same_site)])
+def add_favorite_player(player: str, user: dict = Depends(auth.require_user)):
+    if not db.add_favorite_player(user["steam_id"], _pro_account(player)):
+        raise HTTPException(status_code=409, detail="Список улюблених заповнено")
+    return {"status": "ok"}
+
+
+@router.delete("/favorite-players/{player:path}", summary="Прибрати улюбленого гравця",
+               dependencies=[Depends(auth.same_site)])
+def remove_favorite_player(player: str, user: dict = Depends(auth.require_user)):
+    db.remove_favorite_player(user["steam_id"], _pro_account(player))
     return {"status": "ok"}

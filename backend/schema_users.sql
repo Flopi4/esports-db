@@ -27,6 +27,14 @@ CREATE TABLE IF NOT EXISTS favorite_teams (
     FOREIGN KEY (steam_id) REFERENCES users (steam_id) ON DELETE CASCADE
 ) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
 
+-- Гравець за ID в OpenDota: нік він може змінити
+CREATE TABLE IF NOT EXISTS favorite_players (
+    steam_id    BIGINT NOT NULL,
+    account_id  BIGINT NOT NULL,
+    PRIMARY KEY (steam_id, account_id),
+    FOREIGN KEY (steam_id) REFERENCES users (steam_id) ON DELETE CASCADE
+) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
+
 -- Повідомлення з форми контактів
 CREATE TABLE IF NOT EXISTS messages (
     id          INTEGER NOT NULL /*! AUTO_INCREMENT */ PRIMARY KEY,

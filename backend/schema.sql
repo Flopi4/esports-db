@@ -23,7 +23,9 @@ CREATE TABLE players (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     nickname  VARCHAR(50) NOT NULL UNIQUE,
     role      VARCHAR(20),                       -- NULL, якщо роль невідома
-    team_id   INTEGER NOT NULL REFERENCES teams(id)
+    team_id   INTEGER NOT NULL REFERENCES teams(id),
+    account_id  BIGINT,                          -- ID в OpenDota, у демо-даних немає
+    avatar_url  VARCHAR(300)
 );
 CREATE INDEX idx_players_team ON players(team_id);
 
