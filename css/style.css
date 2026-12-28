@@ -1,19 +1,34 @@
 :root {
-    --bg-dark: #0f0c29; /* Глибокий темно-синій */
-    --accent-purple: #9d50bb; /* Насичений фіолетовий */
-    --accent-blue: #240b36; /* Темний пурпур для градієнта */
-    --soft-blue: #4facfe; /* М'який блакитний для акцентів */
-    --neon-glow: 0 0 15px rgba(79, 172, 254, 0.5);
-    --card-bg: rgba(255, 255, 255, 0.05); /* Напівпрозорі картки */
+    color-scheme: dark;      /* темні смуги прокрутки */
 
-    /* Раніше використовувались по всьому сайту, але не були оголошені */
-    --accent: #00f2fe;
-    --text-gray: #b0b0b0;
+    /* Палітра «Dota-червоний». Щоб змінити кольори всього сайту, досить змінити цей блок. */
+    --bg: #14110f;            /* фон */
+    --accent: #e5533d;        /* основний: заголовки, кнопки, рамки */
+    --accent-2: #e8b65a;      /* додатковий: дати, посилання, назви карток */
+    --page-image: url('../img/dota_fon_red.jpg?v=2');
+
+    /* Ті самі кольори числами, для напівпрозорих відтінків rgba(var(--accent-rgb), 0.2) */
+    --bg-rgb: 20, 17, 15;
+    --accent-rgb: 229, 83, 61;
+    --accent-2-rgb: 232, 182, 90;
+
+    --surface: #1a1613;       /* таблиці, поля, модальні вікна */
+    --surface-2: #26201b;     /* шапки таблиць, блоки всередині вікон */
+    --line: #40362e;          /* тонкі лінії */
+    --text-gray: #b8aea5;
+
+    --win: #5fd38d;
+    --win-rgb: 95, 211, 141;
+    --loss: #ff7b93;          /* рожевуватий, щоб не плутати з основним червоним */
+    --loss-rgb: 255, 123, 147;
+
+    --neon-glow: 0 0 15px rgba(var(--accent-rgb), 0.5);
 }
 
 body {
     /* Підключаємо картинку з папки img */
-    background-image: url('../img/dota_fon_kursowa.jpg') !important;
+    background-color: var(--bg);
+    background-image: var(--page-image) !important;
     background-repeat: no-repeat;
     background-size: cover;
     background-position: center center;
@@ -31,8 +46,8 @@ body {
     justify-content: space-between;
     align-items: center;
     padding: 15px 50px;
-    background: rgba(22, 27, 34, 0.95);
-    border-bottom: 1px solid #30363d;
+    background: rgba(var(--bg-rgb), 0.95);
+    border-bottom: 1px solid var(--line);
     position: sticky;
     top: 0;
     z-index: 1000;
@@ -43,7 +58,7 @@ body {
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 1px;
-    background: linear-gradient(to right, #4facfe 0%, #9d50bb 100%);
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent-2) 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     filter: drop-shadow(var(--neon-glow));
@@ -61,8 +76,8 @@ body {
     width: 44px;
     height: 44px;
     padding: 0;
-    background: rgba(79, 172, 254, 0.1);
-    border: 1px solid var(--soft-blue);
+    background: rgba(var(--accent-rgb), 0.1);
+    border: 1px solid var(--accent);
     border-radius: 8px;
     color: white;
     font-size: 1.4rem;
@@ -83,7 +98,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
 /* Картки */
 .card {
     background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(79, 172, 254, 0.2);
+    border: 1px solid rgba(var(--accent-rgb), 0.2);
     border-radius: 15px;
     padding: 25px;
     backdrop-filter: blur(10px);
@@ -105,7 +120,7 @@ a.card:focus-visible {
 }
 
 .card-more {
-    color: var(--soft-blue);
+    color: var(--accent-2);
     font-size: 0.85rem;
 }
 
@@ -114,23 +129,23 @@ a.card:focus-visible {
 #historyInfo {
     margin: 0 0 25px;
     padding: 12px 15px;
-    background: rgba(13, 17, 23, 0.75);
+    background: rgba(var(--bg-rgb), 0.75);
     border-radius: 8px;
     color: var(--text-gray);
     line-height: 1.6;
 }
 
-#historyInfo a { color: var(--accent); }
+#historyInfo a { color: var(--accent-2); }
 
 .card:hover {
     transform: translateY(-10px);
-    border-color: #4facfe;
-    box-shadow: 0 0 20px rgba(79, 172, 254, 0.4);
+    border-color: var(--accent);
+    box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.4);
     background: rgba(255, 255, 255, 0.07);
 }
 
 .card h3 {
-    color: var(--soft-blue);
+    color: var(--accent-2);
     text-transform: uppercase;
     letter-spacing: 1px;
     margin-bottom: 15px;
@@ -151,8 +166,8 @@ a.card:focus-visible {
 
 /* Кнопки з ефектом наведення */
 .btn {
-    background: linear-gradient(135deg, #9d50bb 0%, #4facfe 100%);
-    color: #ffffff !important;
+    background: var(--accent);
+    color: var(--bg) !important;
     text-decoration: none;
     border: none;
     border-radius: 25px;
@@ -161,14 +176,13 @@ a.card:focus-visible {
     cursor: pointer;
     text-transform: uppercase;
     font-size: 0.8rem;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
     margin-top: auto;
     transition: 0.3s;
 }
 
 .btn:hover {
     filter: brightness(1.2);
-    box-shadow: 0 0 15px rgba(79, 172, 254, 0.6);
+    box-shadow: 0 0 15px rgba(var(--accent-rgb), 0.6);
     transform: scale(1.05);
 }
 
@@ -181,7 +195,7 @@ table {
     width: 100%;
     border-collapse: collapse;
     margin-top: 20px;
-    background: #0b0e14;
+    background: var(--surface);
     border-radius: 8px;
     overflow: hidden;
 }
@@ -189,12 +203,12 @@ table {
 th, td {
     padding: 12px 15px;
     text-align: left;
-    border-bottom: 1px solid #30363d;
+    border-bottom: 1px solid var(--line);
 }
 
 th {
-    background-color: #1c2128;
-    color: var(--accent);
+    background-color: var(--surface-2);
+    color: var(--accent-2);
     text-transform: uppercase;
     font-size: 12px;
 }
@@ -206,8 +220,8 @@ input, textarea {
     width: 100%;
     padding: 12px;
     margin-bottom: 15px;
-    background: #0b0e14;
-    border: 1px solid #30363d;
+    background: var(--surface);
+    border: 1px solid var(--line);
     color: white;
     border-radius: 8px;
     box-sizing: border-box;
@@ -224,9 +238,9 @@ input:focus {
     top: 0;
     width: 260px;
     height: 100%;
-    background: rgba(15, 12, 41, 0.95);
+    background: rgba(var(--bg-rgb), 0.95);
     backdrop-filter: blur(15px);
-    border-right: 2px solid var(--soft-blue);
+    border-right: 2px solid var(--accent);
     transition: left 0.5s cubic-bezier(0.4, 0, 0.2, 1);
     z-index: 2000;
     display: flex;
@@ -244,7 +258,7 @@ input:focus {
     transform: translateY(-50%);
     width: 40px;
     height: 50px;
-    background: linear-gradient(135deg, var(--accent-purple), var(--soft-blue));
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
     border-radius: 0 8px 8px 0;
     cursor: pointer;
     z-index: 2001;
@@ -272,7 +286,7 @@ input:focus {
     padding: 25px;
     font-weight: bold;
     font-size: 1.2rem;
-    color: var(--soft-blue);
+    color: var(--accent-2);
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     text-transform: uppercase;
 }
@@ -287,7 +301,7 @@ input:focus {
     width: 5px;
 }
 .game-list::-webkit-scrollbar-thumb {
-    background: var(--accent-purple);
+    background: var(--accent);
     border-radius: 10px;
 }
 
@@ -301,24 +315,24 @@ input:focus {
 }
 
 .game-item:hover {
-    background: rgba(79, 172, 254, 0.1);
-    border-left-color: var(--soft-blue);
+    background: rgba(var(--accent-rgb), 0.1);
+    border-left-color: var(--accent-2);
     padding-left: 35px;
 }
 
 .news-section {
     padding: 100px 10% 50px;
-    background: linear-gradient(to bottom, transparent, rgba(157, 80, 187, 0.05));
+    background: linear-gradient(to bottom, transparent, rgba(var(--accent-2-rgb), 0.05));
 }
 
 .section-title {
     font-size: 2.5rem;
-    color: #4facfe;
+    color: var(--accent);
     margin-bottom: 40px;
     text-align: center;
     text-transform: uppercase;
     letter-spacing: 2px;
-    text-shadow: 0 0 15px rgba(79, 172, 254, 0.5);
+    text-shadow: 0 0 15px rgba(var(--accent-rgb), 0.5);
 }
 
 .news-grid {
@@ -329,7 +343,7 @@ input:focus {
 
 .news-card {
     background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(79, 172, 254, 0.1);
+    border: 1px solid rgba(var(--accent-rgb), 0.1);
     border-radius: 20px;
     padding: 30px;
     backdrop-filter: blur(10px);
@@ -342,14 +356,14 @@ input:focus {
 
 .news-card:hover {
     transform: translateY(-10px);
-    border-color: #9d50bb;
-    box-shadow: 0 10px 30px rgba(157, 80, 187, 0.2);
+    border-color: var(--accent);
+    box-shadow: 0 10px 30px rgba(var(--accent-2-rgb), 0.2);
     background: rgba(255, 255, 255, 0.07);
 }
 
 .news-badge {
-    background: linear-gradient(135deg, #9d50bb, #4facfe);
-    color: white;
+    background: var(--accent);
+    color: var(--bg);
     padding: 5px 15px;
     border-radius: 50px;
     font-size: 0.8rem;
@@ -365,7 +379,7 @@ input:focus {
 }
 
 .news-card p {
-    color: #b0b0b0;
+    color: var(--text-gray);
     line-height: 1.6;
     margin-bottom: 20px;
     font-size: 0.95rem;
@@ -373,14 +387,14 @@ input:focus {
 
 .news-date {
     margin-top: auto;
-    color: #4facfe;
+    color: var(--accent-2);
     font-size: 0.85rem;
     font-weight: 500;
 }
 
 .site-footer {
-    background: rgba(15, 12, 41, 0.98);
-    border-top: 2px solid var(--soft-blue);
+    background: rgba(var(--bg-rgb), 0.98);
+    border-top: 2px solid var(--accent);
     padding: 60px 10% 20px;
     margin-top: 50px;
     backdrop-filter: blur(10px);
@@ -406,7 +420,7 @@ input:focus {
 }
 
 .footer-column h3 {
-    color: var(--soft-blue);
+    color: var(--accent-2);
     font-size: 1.5rem;
     margin-bottom: 20px;
     text-transform: uppercase;
@@ -414,7 +428,7 @@ input:focus {
 }
 
 .footer-column p {
-    color: #b0b0b0;
+    color: var(--text-gray);
     font-size: 0.9rem;
     line-height: 1.8;
     margin-bottom: 10px;
@@ -428,7 +442,7 @@ input:focus {
 }
 
 .footer-column p a {
-    color: var(--soft-blue);
+    color: var(--accent-2);
     text-decoration: none;
 }
 
@@ -437,7 +451,7 @@ input:focus {
 }
 
 .footer-column.highlight h3 {
-    background: linear-gradient(to right, #4facfe 0%, #9d50bb 100%);
+    background: linear-gradient(to right, var(--accent) 0%, var(--accent-2) 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
 }
@@ -451,8 +465,8 @@ input:focus {
 .social-icon {
     width: 35px;
     height: 35px;
-    background: rgba(79, 172, 254, 0.1);
-    border: 1px solid var(--soft-blue);
+    background: rgba(var(--accent-rgb), 0.1);
+    border: 1px solid var(--accent);
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -488,19 +502,19 @@ input:focus {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 25px;
-    border-bottom: 1px solid rgba(157, 80, 187, 0.2);
+    border-bottom: 1px solid rgba(var(--accent-2-rgb), 0.2);
     padding-bottom: 10px;
 }
 
 .matches-header h2 {
-    color: #4facfe;
+    color: var(--accent);
     font-size: 1.8rem;
     text-transform: uppercase;
-    text-shadow: 0 0 10px rgba(79, 172, 254, 0.4);
+    text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.4);
 }
 
 .live-indicator-global {
-    color: #b0b0b0;
+    color: var(--text-gray);
     font-size: 0.9rem;
     text-transform: uppercase;
     letter-spacing: 1px;
@@ -514,7 +528,7 @@ input:focus {
 
 .match-card {
     background: rgba(255, 255, 255, 0.03);
-    border: 1px solid rgba(79, 172, 254, 0.1);
+    border: 1px solid rgba(var(--accent-rgb), 0.1);
     border-radius: 15px;
     padding: 20px;
     backdrop-filter: blur(10px);
@@ -528,12 +542,12 @@ input:focus {
 }
 
 .match-card.live {
-    border-color: #ff4f4f;
-    box-shadow: 0 0 15px rgba(255, 79, 79, 0.15);
+    border-color: var(--loss);
+    box-shadow: 0 0 15px rgba(var(--loss-rgb), 0.15);
 }
 
 .match-card.live:hover {
-    box-shadow: 0 0 25px rgba(255, 79, 79, 0.3);
+    box-shadow: 0 0 25px rgba(var(--loss-rgb), 0.3);
 }
 
 .match-status {
@@ -547,15 +561,15 @@ input:focus {
 }
 
 .live .match-status {
-    background: #ff4f4f;
+    background: var(--loss);
     color: white;
     animation: pulse 1.5s infinite;
 }
 
 .upcoming .match-status.time {
-    background: rgba(79, 172, 254, 0.1);
-    color: #4facfe;
-    border: 1px solid rgba(79, 172, 254, 0.3);
+    background: rgba(var(--accent-rgb), 0.1);
+    color: var(--accent-2);
+    border: 1px solid rgba(var(--accent-rgb), 0.3);
 }
 
 /* Блок з командами та рахунком */
@@ -586,10 +600,10 @@ input:focus {
 }
 
 .score-live {
-    color: #ff4f4f;
+    color: var(--loss);
     font-size: 1.4rem;
     font-weight: bold;
-    text-shadow: 0 0 10px rgba(255, 79, 79, 0.5);
+    text-shadow: 0 0 10px rgba(var(--loss-rgb), 0.5);
 }
 
 .vs-text {
@@ -617,7 +631,7 @@ input:focus {
 .modal-section-title {
     font-size: 1rem;
     font-weight: bold;
-    color: var(--soft-blue);
+    color: var(--accent-2);
     margin: 15px 0 8px 0;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -625,7 +639,7 @@ input:focus {
 
 .bracket-container {
     background: rgba(0, 0, 0, 0.25);
-    border: 1px solid rgba(157, 80, 187, 0.15);
+    border: 1px solid rgba(var(--accent-2-rgb), 0.15);
     border-radius: 12px;
     padding: 15px;
     max-height: 400px;
@@ -693,7 +707,7 @@ input:focus {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    background: #140f26;
+    background: var(--surface);
 }
 
 .slot:last-child {
@@ -715,7 +729,7 @@ input:focus {
     height: 6px;
 }
 .bracket-container::-webkit-scrollbar-thumb {
-    background: var(--accent-purple);
+    background: var(--accent);
     border-radius: 10px;
 }
 
@@ -735,13 +749,13 @@ input:focus {
     right: 15px;
     width: 20px;
     height: 20px;
-    color: var(--soft-blue);
+    color: var(--accent-2);
     cursor: pointer;
     transition: color 0.3s ease, transform 0.2s ease;
 }
 
 .search-icon:hover {
-    color: var(--accent-purple);
+    color: var(--accent);
     transform: scale(1.1);
 }
 
@@ -756,7 +770,7 @@ input:focus {
 }
 
 .footer-links li a {
-    color: #b0b0b0;
+    color: var(--text-gray);
     text-decoration: none;
     font-size: 0.95rem;
     transition: 0.3s;
@@ -764,7 +778,7 @@ input:focus {
 }
 
 .footer-links li a:hover {
-    color: var(--soft-blue);
+    color: var(--accent-2);
     transform: translateX(5px);
 }
 
@@ -781,7 +795,7 @@ input:focus {
     margin-bottom: 10px;
     text-transform: uppercase;
     letter-spacing: 1px;
-    text-shadow: 0 0 15px rgba(79, 172, 254, 0.4);
+    text-shadow: 0 0 15px rgba(var(--accent-rgb), 0.4);
 }
 
 .search-container p {
@@ -807,8 +821,8 @@ input:focus {
     max-height: 420px;
     overflow-y: auto;
     text-align: left;
-    background: #0d1117;
-    border: 1px solid var(--soft-blue);
+    background: var(--surface);
+    border: 1px solid var(--accent);
     border-radius: 8px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
 }
@@ -828,7 +842,7 @@ input:focus {
 
 .suggestion.active,
 .suggestion:hover {
-    background: rgba(79, 172, 254, 0.15);
+    background: rgba(var(--accent-rgb), 0.15);
 }
 
 .suggestion-icon {
@@ -893,7 +907,7 @@ input:focus {
     .nav-links a {
         display: block;
         padding: 14px 5px;
-        border-top: 1px solid #30363d;
+        border-top: 1px solid var(--line);
     }
 
     /* 4. Забезпечуємо, щоб текст не вилазив за межі */

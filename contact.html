@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Контакти | DOTABASE</title>
-    <link rel="stylesheet" href="css/style.css?v=6">
+    <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
  <header>
@@ -12,12 +12,12 @@
             
             <div class="logo" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
                 <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke="#00f2fe" stroke-width="6" fill="rgba(0, 242, 254, 0.1)"/>
-                    <path d="M50 15 L80 27 V50 C80 68 50 82 50 82 C50 82 20 68 20 50 V27 L50 15 Z" fill="#00f2fe" fill-opacity="0.3"/>
+                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke-width="6" style="stroke: var(--accent); fill: rgba(var(--accent-rgb), 0.1);"/>
+                    <path d="M50 15 L80 27 V50 C80 68 50 82 50 82 C50 82 20 68 20 50 V27 L50 15 Z" fill-opacity="0.3" style="fill: var(--accent);"/>
                     <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="28" fill="#ffffff" text-anchor="middle">DB</text>
                 </svg>
                 <div style="font-size: 24px; font-weight: bold; color: white; letter-spacing: 1px;">
-                     DOTA<span style="color: #00f2fe; text-shadow: 0 0 10px rgba(0,242,254,0.5);">BASE</span>
+                     DOTA<span style="color: var(--accent); text-shadow: 0 0 10px rgba(var(--accent-rgb),0.5);">BASE</span>
                 </div>
             </div>
             <ul class="nav-links">
@@ -47,7 +47,7 @@
 
                 <div style="margin-bottom: 15px;">
                     <label style="display: block; margin-bottom: 5px; color: var(--text-gray);">Тема звернення</label>
-                    <select id="subject" style="width: 100%; padding: 12px; background: #0b0e14; border: 1px solid #30363d; color: white; border-radius: 8px;">
+                    <select id="subject" style="width: 100%; padding: 12px; background: var(--surface); border: 1px solid var(--line); color: white; border-radius: 8px;">
                         <option value="data">Помилка в даних</option>
                         <option value="support">Технічна підтримка</option>
                         <option value="collab">Пропозиція співпраці</option>
@@ -57,18 +57,18 @@
 
                 <div style="margin-bottom: 20px;">
                     <label style="display: block; margin-bottom: 5px; color: var(--text-gray);">Повідомлення</label>
-                    <textarea id="message" rows="5" placeholder="Опишіть ваше питання..." style="width: 100%; padding: 12px; background: #0b0e14; border: 1px solid #30363d; color: white; border-radius: 8px; resize: vertical;"></textarea>
+                    <textarea id="message" rows="5" placeholder="Опишіть ваше питання..." style="width: 100%; padding: 12px; background: var(--surface); border: 1px solid var(--line); color: white; border-radius: 8px; resize: vertical;"></textarea>
                 </div>
 
                 <button type="submit" class="btn">Надіслати повідомлення</button>
             </form>
-            <div id="responseMsg" style="margin-top: 20px; padding: 15px; border-radius: 8px; background: rgba(0, 242, 255, 0.1); border: 1px solid var(--accent); display: none; text-align: center;">
+            <div id="responseMsg" style="margin-top: 20px; padding: 15px; border-radius: 8px; background: rgba(var(--accent-rgb), 0.1); border: 1px solid var(--accent); display: none; text-align: center;">
                 <p id="responseText" style="color: var(--accent); margin: 0;"></p>
             </div>
         </div>
     </main>
 
-    <script src="js/script.js?v=4"></script>
+    <script src="js/script.js?v=5"></script>
 
     
     <footer class="site-footer">

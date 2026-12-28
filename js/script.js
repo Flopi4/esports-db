@@ -21,14 +21,14 @@ function escapeHtml(value) {
 }
 
 const API_ERROR_HTML =
-    "<p style='padding: 20px; color: #ff4f4f;'>Не вдалося завантажити дані. " +
+    "<p style='padding: 20px; color: var(--loss);'>Не вдалося завантажити дані. " +
     "Перевірте, що бекенд запущений (uvicorn main:app --reload).</p>";
 
 // Колір результату: перемога / нічия / поразка
 function resultColor(result) {
     const [a, b] = result.split(":").map(Number);
-    if (a === b) return "#8b949e";
-    return a > b ? "#00ff00" : "#ff4444";
+    if (a === b) return "var(--text-gray)";
+    return a > b ? "var(--win)" : "var(--loss)";
 }
 
 // API віддає дату як РРРР-ММ-ДД, на сторінці показуємо ДД.ММ.РРРР
@@ -409,7 +409,7 @@ function teamBracketHtml({ tournament, bracket }, selectedTeam) {
     `;
 
     return `
-        <p style="color: #8b949e; margin: 15px 0; font-size: 14px;">
+        <p style="color: var(--text-gray); margin: 15px 0; font-size: 14px;">
             Плей-оф турніру <strong>${escapeHtml(tournament)}</strong>:
         </p>
         <div class="bracket-container">
@@ -418,7 +418,7 @@ function teamBracketHtml({ tournament, bracket }, selectedTeam) {
                 ${matchHtml(bracket.semi1)}
                 ${matchHtml(bracket.semi2)}
             </div>
-            <div style="color: #30363d; font-weight: bold;">&rarr;</div>
+            <div style="color: var(--line); font-weight: bold;">&rarr;</div>
             <div class="bracket-round">
                 <div class="round-title">Гранд-фінал</div>
                 ${matchHtml(bracket.final)}
@@ -445,9 +445,9 @@ function tournamentMatchesHtml(matches) {
                 ${matches.map(m => `
                     <tr>
                         <td style="color: var(--text-gray); font-size: 13px;">${escapeHtml(formatDate(m.date))}</td>
-                        <td style="${m.score1 > m.score2 ? "color: #00ff00;" : ""}">${escapeHtml(m.team1)}</td>
+                        <td style="${m.score1 > m.score2 ? "color: var(--win);" : ""}">${escapeHtml(m.team1)}</td>
                         <td style="text-align: center; font-weight: bold; white-space: nowrap;">${m.score1}:${m.score2}</td>
-                        <td style="${m.score2 > m.score1 ? "color: #00ff00;" : ""}">${escapeHtml(m.team2)}</td>
+                        <td style="${m.score2 > m.score1 ? "color: var(--win);" : ""}">${escapeHtml(m.team2)}</td>
                     </tr>
                 `).join("")}
             </tbody>
@@ -491,7 +491,7 @@ window.openTournamentModal = async function (tournamentName) {
     const bracketContainer = document.getElementById("modalTournamentBracket");
     if (!data.bracket) {
         bracketContainer.innerHTML = `
-            <div style="text-align: center; width: 100%; color: #8b949e; padding: 20px;">
+            <div style="text-align: center; width: 100%; color: var(--text-gray); padding: 20px;">
                 Турнірна сітка ще не сформована або стадія плей-офф не розпочалась.
             </div>
         `;

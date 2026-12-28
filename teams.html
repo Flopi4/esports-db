@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Команди Dota 2 | DOTABASE</title>
-    <link rel="stylesheet" href="css/style.css?v=6">
+    <link rel="stylesheet" href="css/style.css?v=8">
     <style>
         /* Стилі для інтерактивного модального вікна та сітки */
         .modal {
@@ -24,9 +24,9 @@
             display: flex;
         }
         .modal-content {
-            background: #0d1117;
-            border: 2px solid #00f2fe;
-            box-shadow: 0 0 25px rgba(0, 242, 254, 0.4);
+            background: var(--surface);
+            border: 2px solid var(--accent);
+            box-shadow: 0 0 25px rgba(var(--accent-rgb), 0.4);
             border-radius: 12px;
             width: 90%;
             max-width: 800px;
@@ -41,24 +41,24 @@
             top: 15px;
             right: 20px;
             font-size: 30px;
-            color: #8b949e;
+            color: var(--text-gray);
             cursor: pointer;
             transition: color 0.3s;
         }
         .close-modal:hover {
-            color: #ff4444;
+            color: var(--loss);
         }
         .modal-tabs {
             display: flex;
             gap: 10px;
-            border-bottom: 1px solid #21262d;
+            border-bottom: 1px solid var(--surface-2);
             margin-bottom: 20px;
             padding-bottom: 10px;
         }
         .tab-btn {
             background: transparent;
             border: none;
-            color: #8b949e;
+            color: var(--text-gray);
             padding: 10px 20px;
             font-size: 16px;
             font-weight: bold;
@@ -67,9 +67,9 @@
             transition: all 0.3s;
         }
         .tab-btn.active {
-            background: rgba(0, 242, 254, 0.1);
-            color: #00f2fe;
-            border: 1px solid #00f2fe;
+            background: rgba(var(--accent-rgb), 0.1);
+            color: var(--accent);
+            border: 1px solid var(--accent);
         }
         .tab-panel {
             display: none;
@@ -82,10 +82,10 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: #161b22;
+            background: var(--surface-2);
             padding: 20px;
             border-radius: 8px;
-            border: 1px solid #30363d;
+            border: 1px solid var(--line);
             gap: 15px;
             overflow-x: auto;
         }
@@ -98,16 +98,16 @@
         }
         .round-title {
             font-size: 12px;
-            color: #8b949e;
+            color: var(--text-gray);
             text-transform: uppercase;
             text-align: center;
             margin-bottom: 5px;
             letter-spacing: 1px;
         }
         .bracket-match {
-            background: #21262d;
+            background: var(--surface-2);
             border-radius: 6px;
-            border: 1px solid #30363d;
+            border: 1px solid var(--line);
             padding: 8px;
         }
         .bracket-team {
@@ -118,13 +118,13 @@
             border-radius: 4px;
         }
         .bracket-team.highlight-win {
-            color: #00ff00;
+            color: var(--win);
             font-weight: bold;
-            background: rgba(0, 255, 0, 0.05);
+            background: rgba(var(--win-rgb), 0.05);
         }
         .bracket-team.highlight-team {
-            border: 1px solid #00f2fe;
-            background: rgba(0, 242, 254, 0.1);
+            border: 1px solid var(--accent);
+            background: rgba(var(--accent-rgb), 0.1);
         }
         .stat-badge {
             display: inline-block;
@@ -134,9 +134,9 @@
             font-size: 14px;
             margin-right: 10px;
         }
-        .badge-win { background: rgba(0, 255, 0, 0.15); color: #00ff00; }
-        .badge-draw { background: rgba(139, 148, 158, 0.15); color: #b0b0b0; }
-        .badge-loss { background: rgba(255, 68, 68, 0.15); color: #ff4444; }
+        .badge-win { background: rgba(var(--win-rgb), 0.15); color: var(--win); }
+        .badge-draw { background: rgba(139, 148, 158, 0.15); color: var(--text-gray); }
+        .badge-loss { background: rgba(var(--loss-rgb), 0.15); color: var(--loss); }
     </style>
 </head>
 <body>
@@ -144,12 +144,12 @@
         <nav class="navbar">
             <div class="logo" style="display: flex; align-items: center; gap: 10px; cursor: pointer;" onclick="window.location.href='index.html'">
                 <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke="#00f2fe" stroke-width="6" fill="rgba(0, 242, 254, 0.1)"/>
-                    <path d="M50 15 L80 27 V50 C80 68 50 82 50 82 C50 82 20 68 20 50 V27 L50 15 Z" fill="#00f2fe" fill-opacity="0.3"/>
+                    <path d="M50 5 L90 20 V50 C90 75 50 95 50 95 C50 95 10 75 10 50 V20 L50 5 Z" stroke-width="6" style="stroke: var(--accent); fill: rgba(var(--accent-rgb), 0.1);"/>
+                    <path d="M50 15 L80 27 V50 C80 68 50 82 50 82 C50 82 20 68 20 50 V27 L50 15 Z" fill-opacity="0.3" style="fill: var(--accent);"/>
                     <text x="50" y="62" font-family="Arial, sans-serif" font-weight="900" font-size="28" fill="#ffffff" text-anchor="middle">DB</text>
                 </svg>
                 <div style="font-size: 24px; font-weight: bold; color: white; letter-spacing: 1px;">
-                    DOTA<span style="color: #00f2fe; text-shadow: 0 0 10px rgba(0,242,254,0.5);">BASE</span>
+                    DOTA<span style="color: var(--accent); text-shadow: 0 0 10px rgba(var(--accent-rgb),0.5);">BASE</span>
                 </div>
             </div>
             <ul class="nav-links">
@@ -167,14 +167,14 @@
         <p style="color: var(--text-gray); margin-bottom: 30px;">Провідні команди світової сцени: матчі, статистика й рейтинг</p>
 
         <div class="grid" id="teamsGrid">
-            <p style="color: #b0b0b0;">Завантаження...</p>
+            <p style="color: var(--text-gray);">Завантаження...</p>
         </div>
     </main>
 
     <div id="teamStatsModal" class="modal">
         <div class="modal-content">
             <span class="close-modal" onclick="closeTeamModal()">&times;</span>
-            <h2 id="modalTeamName" style="color: #00f2fe; margin-bottom: 15px;">Назва Команди</h2>
+            <h2 id="modalTeamName" style="color: var(--accent); margin-bottom: 15px;">Назва Команди</h2>
             
             <div class="modal-tabs">
                 <button class="tab-btn active" onclick="switchModalTab('stats')">Загальна статистика</button>
@@ -198,7 +198,7 @@
         </div>
     </div>
 
-    <script src="js/script.js?v=4"></script>
+    <script src="js/script.js?v=5"></script>
 
     <footer class="site-footer">
         <div class="footer-container">
