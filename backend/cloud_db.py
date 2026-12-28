@@ -31,7 +31,9 @@ TEST_USER = 1  # такого Steam ID не існує
 
 def ask() -> dict[str, str]:
     print("Дані є на сторінці бази в TiDB Cloud, кнопка Connect. Пароль на екрані не з'являється.")
-    host = input("HOST: ").strip()
+    print("HOST це адреса бази, а не сайту. Вона закінчується на tidbcloud.com")
+    while not (host := input("HOST: ").strip()).endswith("tidbcloud.com") or "/" in host:
+        print("  Не схоже на адресу бази. Скопіюйте рядок HOST із вікна Connect.")
     port = input("PORT (Enter = 4000): ").strip() or "4000"
     user = input("USERNAME: ").strip()
     password = getpass.getpass("PASSWORD: ").strip()
