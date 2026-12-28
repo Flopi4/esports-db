@@ -661,6 +661,31 @@ def remove_favorite(steam_id: int, team: str) -> None:
     _run("DELETE FROM favorite_teams WHERE steam_id = :id AND team_name = :team", {"id": steam_id, "team": team})
 
 
+# ---------------------------------------------------------------- повідомлення з форми контактів
+
+def add_message(name: str, email: str, subject: str, text: str) -> None:
+    _run(
+        "INSERT INTO messages (created_at, name, email, subject, text) VALUES (:now, :name, :email, :subject, :text)",
+        {"now": int(time.time()), "name": name, "email": email, "subject": subject, "text": text},
+    )
+
+
+def messages_since(moment: int) -> int:
+    conn = connect()
+    try:
+        return conn.fetchone("SELECT COUNT(*) AS n FROM messages WHERE created_at > :moment", {"moment": moment})["n"]
+    finally:
+        conn.close()
+
+
+def list_messages(limit: int = 50) -> list[dict]:
+    conn = connect()
+    try:
+        return conn.fetchall("SELECT * FROM messages ORDER BY id DESC LIMIT :limit", {"limit": limit})
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
     # python db.py  ->  перестворити таблиці матчів з нуля (користувачі залишаться) і показати звіт
     print("База:", "MySQL" if USE_MYSQL else "SQLite")

@@ -2,5 +2,6 @@ backend/esportsdb.sqlite
 __pycache__/
 .venv/
 .env
+.env.cloud
 _backup_before_rename/
 rename_to_dotabase.py

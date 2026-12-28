@@ -11,8 +11,13 @@ async function apiGet(path) {
     return apiSend("GET", path);
 }
 
-async function apiSend(method, path) {
-    const response = await fetch(`${API_URL}${path}`, { method, credentials: "include" });
+async function apiSend(method, path, data) {
+    const options = { method, credentials: "include" };
+    if (data) {
+        options.headers = { "Content-Type": "application/json" };
+        options.body = JSON.stringify(data);
+    }
+    const response = await fetch(`${API_URL}${path}`, options);
     if (!response.ok) {
         throw new Error(`API ${response.status}`);
     }
@@ -842,19 +847,29 @@ document.addEventListener("DOMContentLoaded", () => {
     const contactForm = document.getElementById("contactForm");
     if (!contactForm) return;
 
-    contactForm.addEventListener("submit", function (e) {
+    const response = document.getElementById("responseText");
+    const button = contactForm.querySelector("button");
+    const value = (id) => document.getElementById(id).value;
+
+    contactForm.addEventListener("submit", async (e) => {
         e.preventDefault();
-
-        const name = document.getElementById("name").value;
-        const subjectSelect = document.getElementById("subject");
-        const subject = subjectSelect.options[subjectSelect.selectedIndex].text;
-        const responseDiv = document.getElementById("responseMsg");
-        const responseText = document.getElementById("responseText");
-
-        contactForm.style.display = "none";
-        responseText.innerHTML =
-            `<strong>Дякуємо, ${escapeHtml(name)}!</strong><br>` +
-            `Ваше звернення на тему "${escapeHtml(subject)}" прийнято. Ми відповімо на ваш email протягом 24 годин.`;
-        responseDiv.style.display = "block";
+        button.disabled = true;
+        response.className = "";
+        response.textContent = "";
+        try {
+            await apiSend("POST", "/messages", {
+                name: value("name"), email: value("email"), subject: value("subject"), text: value("message"),
+            });
+            contactForm.hidden = true;
+            response.textContent = `Дякуємо, ${value("name")}! Повідомлення збережено.`;
+        } catch (error) {
+            console.error(error);
+            response.className = "loss";
+            response.textContent = {
+                "API 422": "Перевірте, чи правильно заповнено всі поля.",
+                "API 429": "Забагато повідомлень. Спробуйте пізніше.",
+            }[error.message] || "Не вдалося надіслати. Текст залишився у формі, спробуйте ще раз.";
+        }
+        button.disabled = false;
     });
 });

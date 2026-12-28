@@ -456,6 +456,8 @@ input::placeholder, textarea::placeholder { color: var(--text-gray); }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
 textarea { resize: vertical; }
 
+form[hidden] { display: none; }
+#responseText:not(:empty) { margin-top: 12px; }
 .field { margin-bottom: 14px; }
 .field label { display: block; margin-bottom: 5px; color: var(--text-gray); font-size: 13px; }
 

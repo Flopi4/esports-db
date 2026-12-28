@@ -7,7 +7,7 @@
     <meta name="keywords" content="кіберспорт, Dota 2, Team Falcons, Team Spirit, турніри, статистика">
     <meta name="author" content="Процака Максим">
     <title>Контакти | DOTABASE</title>
-    <link rel="stylesheet" href="css/style.css?v=12">
+    <link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
     <header class="navbar">
@@ -50,11 +50,11 @@
                 <form id="contactForm">
                     <div class="field">
                         <label for="name">Ваше ім'я</label>
-                        <input type="text" id="name" placeholder="Введіть ваше ім'я" required>
+                        <input type="text" id="name" placeholder="Введіть ваше ім'я" maxlength="100" required>
                     </div>
                     <div class="field">
                         <label for="email">Електронна пошта</label>
-                        <input type="email" id="email" placeholder="example@gmail.com" required>
+                        <input type="email" id="email" placeholder="example@gmail.com" maxlength="200" required>
                     </div>
                     <div class="field">
                         <label for="subject">Тема звернення</label>
@@ -67,11 +67,11 @@
                     </div>
                     <div class="field">
                         <label for="message">Повідомлення</label>
-                        <textarea id="message" rows="5" placeholder="Опишіть ваше питання..."></textarea>
+                        <textarea id="message" rows="5" placeholder="Опишіть ваше питання..." maxlength="3000" required></textarea>
                     </div>
                     <button type="submit" class="btn">Надіслати повідомлення</button>
                 </form>
-                <div id="responseMsg" style="display: none;"><p id="responseText"></p></div>
+                <p id="responseText" role="status"></p>
             </div>
         </section>
     </main>
@@ -88,6 +88,6 @@
         </div>
     </footer>
 
-    <script src="js/script.js?v=10"></script>
+    <script src="js/script.js?v=11"></script>
 </body>
 </html>

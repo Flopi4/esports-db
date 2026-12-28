@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 import auth
 import db
+import messages
 import user_profile
 import sync_opendota
 
@@ -62,6 +63,7 @@ app.add_middleware(
 )
 app.include_router(auth.router)
 app.include_router(user_profile.router)
+app.include_router(messages.router)
 
 
 @app.get("/api/health", summary="Перевірка, що API працює")

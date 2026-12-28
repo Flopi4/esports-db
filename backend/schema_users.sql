@@ -26,3 +26,13 @@ CREATE TABLE IF NOT EXISTS favorite_teams (
     PRIMARY KEY (steam_id, team_name),
     FOREIGN KEY (steam_id) REFERENCES users (steam_id) ON DELETE CASCADE
 ) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
+
+-- Повідомлення з форми контактів
+CREATE TABLE IF NOT EXISTS messages (
+    id          INTEGER NOT NULL /*! AUTO_INCREMENT */ PRIMARY KEY,
+    created_at  BIGINT NOT NULL,
+    name        VARCHAR(100) NOT NULL,
+    email       VARCHAR(200) NOT NULL,
+    subject     VARCHAR(20) NOT NULL,
+    text        TEXT NOT NULL
+) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
