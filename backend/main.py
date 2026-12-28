@@ -6,7 +6,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+import auth
 import db
+import user_profile
 import sync_opendota
 
 log = logging.getLogger("uvicorn.error")
@@ -41,19 +43,22 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="DOTABASE API",
-    description="API для сайту DOTABASE: команди, гравці, матчі, рейтинг, турніри, пошук.",
-    version="0.3.0",
+    description="API для сайту DOTABASE: команди, гравці, матчі, рейтинг, турніри, пошук, профіль.",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
 # Дозволяємо фронтенду з Live Server (VS Code) звертатися до API.
-# Коли сайт буде в хмарі, сюди додамо його справжню адресу.
+# allow_credentials: браузер надсилає cookie сесії, тому адреси лише свої, без "*".
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:5500", "http://localhost:5500"],
-    allow_methods=["GET"],
+    allow_origins=auth.SITE_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
+app.include_router(auth.router)
+app.include_router(user_profile.router)
 
 
 @app.get("/api/health", summary="Перевірка, що API працює")

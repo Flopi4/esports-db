@@ -10,6 +10,7 @@
 import os
 import re
 import sqlite3
+import time
 from datetime import date
 from pathlib import Path
 
@@ -28,6 +29,8 @@ USE_MYSQL = bool(os.getenv("MYSQL_DATABASE"))
 # opendota: реальні матчі (sync_opendota.py), demo: вигадані дані з data/*.json
 DATA_SOURCE = os.getenv("DATA_SOURCE") or ("opendota" if USE_MYSQL else "demo")
 SCHEMA_PATH = BASE_DIR / ("schema_mysql.sql" if USE_MYSQL else "schema.sql")
+
+USERS_SCHEMA_PATH = BASE_DIR / "schema_users.sql"
 
 # Збільшуй це число, коли змінюєш схему
 SCHEMA_VERSION = 4
@@ -82,7 +85,7 @@ class Database:
             if statement.strip():
                 cursor.execute(statement)
 
-    def drop_all_tables(self) -> None:
+    def drop_match_tables(self) -> None:
         """Видаляє лише таблиці DOTABASE (інші таблиці в тій самій базі не чіпає)."""
         self.execute("DROP VIEW IF EXISTS team_results")
         for table in _DROP_ORDER:
@@ -131,13 +134,9 @@ def rebuild_db() -> dict | None:
     """Створює схему з нуля. Демо-дані заливає одразу (і повертає звіт), а для OpenDota
     лишає таблиці порожніми: їх наповнює sync_opendota.py.
     Версію схеми записуємо останньою: якщо наповнення впаде посередині, наступний запуск почне заново."""
-    if not USE_MYSQL:
-        DB_PATH.unlink(missing_ok=True)
-
     conn = connect()
     try:
-        if USE_MYSQL:
-            conn.drop_all_tables()
+        conn.drop_match_tables()  # таблиці користувачів лишаються
         conn.run_script(SCHEMA_PATH.read_text(encoding="utf-8"))
         report = seed.populate(conn) if DATA_SOURCE == "demo" else None
         conn.execute("INSERT INTO schema_version (version) VALUES (:v)", {"v": SCHEMA_VERSION})
@@ -159,14 +158,24 @@ def _schema_version() -> int | None:
 
 
 def init_db(force: bool = False) -> None:
+    _init_matches(force)
+    conn = connect()
+    try:
+        conn.run_script(USERS_SCHEMA_PATH.read_text(encoding="utf-8"))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _init_matches(force: bool) -> None:
     version = None if force else _schema_version()
     if version == SCHEMA_VERSION:
         return
     if USE_MYSQL and version is not None:
-        # Не видаляємо таблиці в MySQL мовчки: там згодом житимуть реальні дані користувачів
+        # Не видаляємо таблиці в MySQL мовчки: завантажувати матчі заново довго
         raise RuntimeError(
             f"Схема в MySQL має версію {version}, а код очікує {SCHEMA_VERSION}. "
-            "Щоб перестворити таблиці (дані буде втрачено), виконайте: python db.py"
+            "Щоб перестворити таблиці матчів (користувачі залишаться), виконайте: python db.py"
         )
     rebuild_db()
 
@@ -541,10 +550,118 @@ def get_tournament(name: str) -> dict | None:
         conn.close()
 
 
+# ---------------------------------------------------------------- користувачі
+
+MAX_FAVORITES = 30
+
+
+def _run(sql: str, params: dict) -> None:
+    conn = connect()
+    try:
+        conn.execute(sql, params)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def create_session(steam_id: int, token_hash: str, lifetime: int) -> None:
+    """Записує вхід: створює користувача, якщо він тут уперше, і нову сесію."""
+    now = int(time.time())
+    conn = connect()
+    try:
+        params = {"id": steam_id, "now": now}
+        if conn.fetchone("SELECT steam_id FROM users WHERE steam_id = :id", {"id": steam_id}):
+            conn.execute("UPDATE users SET last_login = :now WHERE steam_id = :id", params)
+        else:
+            conn.execute("INSERT INTO users (steam_id, created_at, last_login) VALUES (:id, :now, :now)", params)
+        conn.execute("DELETE FROM sessions WHERE expires_at < :now", {"now": now})
+        conn.execute(
+            "INSERT INTO sessions (token_hash, steam_id, expires_at) VALUES (:hash, :id, :expires)",
+            {"hash": token_hash, "id": steam_id, "expires": now + lifetime},
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def session_user(token_hash: str) -> dict | None:
+    conn = connect()
+    try:
+        return conn.fetchone(
+            "SELECT u.steam_id, u.name, u.avatar_url FROM sessions s JOIN users u ON u.steam_id = s.steam_id "
+            "WHERE s.token_hash = :hash AND s.expires_at > :now",
+            {"hash": token_hash, "now": int(time.time())},
+        )
+    finally:
+        conn.close()
+
+
+def delete_session(token_hash: str) -> None:
+    _run("DELETE FROM sessions WHERE token_hash = :hash", {"hash": token_hash})
+
+
+def update_user(steam_id: int, name: str, avatar_url: str | None) -> None:
+    _run(
+        "UPDATE users SET name = :name, avatar_url = :avatar WHERE steam_id = :id",
+        {"id": steam_id, "name": name[:100], "avatar": avatar_url},
+    )
+
+
+def favorite_names(steam_id: int) -> list[str]:
+    conn = connect()
+    try:
+        rows = conn.fetchall(
+            "SELECT team_name FROM favorite_teams WHERE steam_id = :id ORDER BY team_name", {"id": steam_id}
+        )
+        return [r["team_name"] for r in rows]
+    finally:
+        conn.close()
+
+
+def favorites(steam_id: int, matches: int = 10) -> dict:
+    """Улюблені команди з формою та останні матчі, де грала хоча б одна з них."""
+    conn = connect()
+    try:
+        teams = conn.fetchall(
+            "SELECT t.id, t.name, t.logo_url, t.rating FROM favorite_teams f JOIN teams t ON t.name = f.team_name "
+            "WHERE f.steam_id = :id ORDER BY COALESCE(t.rating, 0) DESC, t.name",
+            {"id": steam_id},
+        )
+        mine = "(SELECT team_name FROM favorite_teams WHERE steam_id = :id)"
+        return {
+            "matches": _matches_list(conn, f"WHERE a.name IN {mine} OR b.name IN {mine}", {"id": steam_id}, matches),
+            "teams": [{"form": _form(conn, t.pop("id")), **t} for t in teams],
+        }
+    finally:
+        conn.close()
+
+
+def add_favorite(steam_id: int, team: str) -> bool:
+    conn = connect()
+    try:
+        params = {"id": steam_id, "team": team}
+        if conn.fetchone("SELECT id FROM teams WHERE name = :team", {"team": team}) is None:
+            return False
+        names = conn.fetchall("SELECT team_name FROM favorite_teams WHERE steam_id = :id", {"id": steam_id})
+        if any(r["team_name"] == team for r in names):
+            return True
+        if len(names) >= MAX_FAVORITES:
+            return False
+        conn.execute("INSERT INTO favorite_teams (steam_id, team_name) VALUES (:id, :team)", params)
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def remove_favorite(steam_id: int, team: str) -> None:
+    _run("DELETE FROM favorite_teams WHERE steam_id = :id AND team_name = :team", {"id": steam_id, "team": team})
+
+
 if __name__ == "__main__":
-    # python db.py  ->  перестворити таблиці з нуля (дані буде втрачено) і показати звіт
+    # python db.py  ->  перестворити таблиці матчів з нуля (користувачі залишаться) і показати звіт
     print("База:", "MySQL" if USE_MYSQL else "SQLite")
-    if input("Усі таблиці сайту буде видалено і створено заново. Продовжити? (так/ні): ").strip().lower() != "так":
+    if input("Таблиці з командами, матчами й турнірами буде видалено і створено заново (користувачі залишаться). Продовжити? (так/ні): ").strip().lower() != "так":
         raise SystemExit("Скасовано.")
     report = rebuild_db()
     if report is None:
