@@ -1,8 +1,13 @@
 // ============================================================
-// Налаштування API
-// Під час розробки бекенд працює локально (uvicorn main:app --reload).
-// Коли задеплоїмо в хмару, достатньо змінити лише цей рядок.
+// Адреси сайту й API
 // ============================================================
+// Стара адреса на GitHub Pages віддає лише сторінки, без API, тому веде на справжній сайт
+const LIVE_SITE = "https://dotabase.onrender.com";
+if (window.location.hostname.endsWith(".github.io")) {
+    const page = window.location.pathname.split("/").pop();
+    window.location.replace(`${LIVE_SITE}/${page}${window.location.search}`);
+}
+
 // Локально сторінки відкриває Live Server (порт 5500), а API працює на порту 8000 того самого хоста:
 // з іншим хостом браузер не надішле cookie входу. На хостингу сторінки й API мають одну адресу.
 const API_URL = window.location.port === "5500" ? `http://${window.location.hostname}:8000/api` : "/api";
