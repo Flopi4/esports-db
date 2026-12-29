@@ -820,6 +820,19 @@ a.item-row:hover { background: var(--hover); }
 .bonuses { margin: 0; padding: 10px 14px; list-style: none; }
 .bonuses li { padding: 3px 0; }
 .bonuses b { color: var(--win); }
+
+/* Кольори чисел за змістом (клас вибирає toneClass у js/wiki.js) */
+.tone-mana, .bonuses .tone-mana, .tone-int, .bonuses .tone-int { color: #5aa9e8; }
+.tone-health, .tone-agi, .tone-yes { color: var(--win); }
+.tone-no { color: var(--loss); }
+.tone-partly, .tone-all, .bonuses .tone-all { color: var(--accent-2); }
+.tone-physical, .bonuses .tone-physical, .tone-str, .bonuses .tone-str { color: #ff6f5b; }
+.tone-magical { color: #b794f6; }
+.tone-pure { color: #f7dc6f; }
+.tone-time, .bonuses .tone-time { color: #5fd0c5; }
+.tone-speed, .bonuses .tone-speed { color: #c3d96b; }
+.tone-range, .bonuses .tone-range { color: #f0a35e; }
+.tone-defense, .bonuses .tone-defense { color: #b9c9d9; }
 .pic { display: inline-flex; }
 .pic:hover img { outline: 2px solid var(--accent-2); }
 

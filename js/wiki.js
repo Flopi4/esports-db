@@ -12,7 +12,35 @@ async function apiGetOrNull(path) {
 }
 
 const notFoundHtml = (text, href, link) => `<p class="message panel">${text} <a class="link" href="${href}">${link}</a></p>`;
-const factHtml = (label, value) => value ? `<span><span class="muted">${label}:</span> <b>${escapeHtml(value)}</b></span>` : "";
+
+// Колір числа за змістом підпису. Перший збіг виграє; самі кольори в css/style.css (.tone-...)
+const TONES = [
+    ["time", /^(трив|період|частот|дія |час )/],
+    ["range", /^рад/],
+    ["defense", /блокув|брон|опір|опор|ухилен/],
+    ["physical", /шкод/],
+    ["mana", /(^|\s)ман[аиуі](?!\p{L})/u],
+    ["health", /здоров|лікув|вампіризм/],
+    ["str", /(^|\s)сил[аиу](?!\p{L})/u],
+    ["agi", /спритн/],
+    ["int", /інтелект/],
+    ["all", /атрибут|золот/],
+    ["time", /тривал|зарядк|інтервал|затрим|(^|\s)час(?!т)/],
+    ["speed", /швидк|сповільн|уповільн/],
+    ["range", /дальн|радіус|відстан|огляд/],
+];
+const DAMAGE_TONES = { "фізична": "physical", "магічна": "magical", "абсолютна": "pure" };
+const ANSWER_TONES = { "так": "yes", "ні": "no", "лише сильне": "partly" };
+
+// damageType: шкода здібності має колір свого типу, а не загальний
+function toneClass(label, damageType) {
+    const tone = TONES.find(([, words]) => words.test(label.toLowerCase()))?.[0];
+    return tone ? `tone-${tone === "physical" && DAMAGE_TONES[damageType] || tone}` : "";
+}
+
+const factHtml = (label, value, tone = toneClass(label)) => value
+    ? `<span><span class="muted">${label}:</span> <b class="${tone}">${escapeHtml(value)}</b></span>` : "";
+const answerHtml = (label, value) => factHtml(label, value, `tone-${ANSWER_TONES[value]}`);
 const blocksHtml = (blocks) => blocks.map(b =>
     `${b.title ? `<h4>${escapeHtml(b.title)}</h4>` : ""}${b.text ? `<p class="lines">${escapeHtml(b.text)}</p>` : ""}`).join("");
 const notesHtml = (notes) => notes.length
@@ -96,16 +124,16 @@ function abilityHtml(a) {
                 <div class="facts">
                     ${factHtml("Перезарядка", a.cooldown && `${a.cooldown} с`)}
                     ${factHtml("Мана", a.mana)}
-                    ${factHtml("Шкода", a.damage)}
-                    ${factHtml("Тип шкоди", a.damage_type)}
+                    ${factHtml("Шкода", a.damage, toneClass("Шкода", a.damage_type))}
+                    ${factHtml("Тип шкоди", a.damage_type, toneClass("Шкода", a.damage_type))}
                     ${factHtml("Дальність", a.range)}
                     ${factHtml("Застосування", a.use)}
-                    ${factHtml("Діє крізь імунітет", a.pierces)}
-                    ${factHtml("Розвіювання", a.dispellable)}
+                    ${answerHtml("Діє крізь імунітет", a.pierces)}
+                    ${answerHtml("Розвіювання", a.dispellable)}
                 </div>
                 ${blocksHtml(a.text)}
                 ${a.values.length ? `<dl class="values">${a.values.map(v =>
-                    `<div><dt>${escapeHtml(v.title)}</dt><dd>${escapeHtml(v.value)}</dd></div>`).join("")}</dl>` : ""}
+                    `<div><dt>${escapeHtml(v.title)}</dt><dd class="${toneClass(v.title, a.damage_type)}">${escapeHtml(v.value)}</dd></div>`).join("")}</dl>` : ""}
                 ${notesHtml(a.notes)}
             </div>
         </article>`;
@@ -142,7 +170,7 @@ function heroStatsHtml(h) {
         ["Швидкість руху", s.movement_speed],
         ["Огляд удень / вночі", `${s.sight_range_day} / ${s.sight_range_night}`],
     ];
-    return `<dl class="values one">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+    return `<dl class="values one">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="${toneClass(k)}">${v}</dd></div>`).join("")}</dl>`;
 }
 
 async function heroPageHtml() {
@@ -162,8 +190,8 @@ async function heroPageHtml() {
             </div>
         </div>
         <div class="stats">
-            ${statHtml(h.pro.pick, `вибори профі, останні ігри: ${number(h.pro_games)}`)}
-            ${statHtml(h.pro.ban, "заборони профі")}
+            ${statHtml(h.pro.pick, `разів вибрали профі, останні ігри: ${number(h.pro_games)}`)}
+            ${statHtml(h.pro.ban, `разів заборонили профі, останні ігри: ${number(h.pro_games)}`)}
             ${statHtml(percent(h.pro.win, h.pro.pick), "вінрейт у профі", winrate(h.pro.win, h.pro.pick))}
             ${statHtml(percent(h.public.win, h.public.pick), "вінрейт у звичайних іграх", winrate(h.public.win, h.public.pick))}
         </div>
@@ -235,7 +263,7 @@ async function itemPageHtml() {
             </div>
             <div class="stack">
                 ${i.bonuses.length ? panelHtml("Бонуси", `<ul class="bonuses">${i.bonuses.map(b =>
-                    `<li><b>${escapeHtml(b.value)}</b> ${escapeHtml(b.title)}</li>`).join("")}</ul>`) : ""}
+                    `<li><b class="${toneClass(b.title)}">${escapeHtml(b.value)}</b> ${escapeHtml(b.title)}</li>`).join("")}</ul>`) : ""}
                 ${i.recipes.map((r, n) => panelHtml(i.recipes.length > 1 ? `Складається з, варіант ${n + 1}` : "Складається з", recipeHtml(r))).join("")}
             </div>
         </div>`;
