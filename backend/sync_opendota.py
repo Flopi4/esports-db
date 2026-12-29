@@ -10,10 +10,12 @@ OpenDota рахує кожну карту окремо, тут карти зби
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
 import db
+import positions
 
 API = "https://api.opendota.com/api"
 SINCE = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
@@ -23,7 +25,7 @@ FEATURED_COUNT = 20            # скільки провідних команд 
 FEATURED_ACTIVE = 90 * 86400   # лише ті, що грали останні 90 днів
 
 BEST_OF = {0: 1, 1: 3, 2: 5, 3: 2}                  # series_type -> кількість карт
-ROLES = {1: "Core", 2: "Support", 4: "Mid"}         # fantasy_role, решта значень невідома
+ROSTER_STATE = "last_roster_sync_2"                 # змінити номер, щоб склади оновилися одразу після зміни коду
 
 
 def fetch(path: str):
@@ -87,6 +89,10 @@ def fetch_teams_and_rosters(log) -> tuple[list[dict], list[dict], dict[int, list
             if len(lineup) > len(players) or len(players) > 5 and lineup:
                 members[team_id] = lineup
 
+    rows = fetch_lanes({p["account_id"] for players in members.values() for p in players}, log)
+    positions.replace_inactive(members, rows)
+    played = positions.count_positions(rows)
+
     # Гравець належить команді, за яку грав останньою
     rosters, taken = {}, set()
     for team in sorted(featured, key=lambda t: -t["last_match_time"]):
@@ -98,11 +104,28 @@ def fetch_teams_and_rosters(log) -> tuple[list[dict], list[dict], dict[int, list
             if nickname and p["account_id"] not in taken:
                 taken.add(p["account_id"])
                 rosters[team_id].append({
-                    "nickname": nickname, "role": ROLES.get(pro.get("fantasy_role")), "account_id": p["account_id"],
+                    "nickname": nickname, "position": None, "account_id": p["account_id"],
                     "avatar": pro.get("avatarfull"),
                 })
+        found = positions.assign([p["account_id"] for p in rosters[team_id]], played)
+        for p in rosters[team_id]:
+            p["position"] = found.get(p["account_id"])
+        rosters[team_id].sort(key=lambda p: p["position"] or 9)
     log(f"  команд: {len(featured)}, гравців: {sum(map(len, rosters.values()))}")
     return teams, featured, rosters
+
+
+def fetch_lanes(accounts: set[int], log) -> list[dict]:
+    """Лінії та фарм в останніх картах цих гравців: з них рахуємо позиції.
+    Без цих даних склади однаково оновлюються, а позиції лишаються попередні."""
+    if not accounts:
+        return []
+    sql = positions.query(sorted(accounts), time.time() - positions.PERIOD)
+    try:
+        return fetch("/explorer?sql=" + urllib.parse.quote(sql))["rows"]
+    except (OSError, ValueError, KeyError) as error:
+        log(f"  позиції гравців не оновлено: {error!r}")
+        return []
 
 
 def fetch_last_lineup(team_id: int) -> list[dict]:
@@ -178,6 +201,8 @@ class Writer:
             )
 
     def save_featured(self, featured: list[dict], rosters: dict[int, list[dict]]) -> None:
+        previous = {r["account_id"]: r["role"] for r in self.conn.fetchall("SELECT account_id, role FROM players")
+                    if r["role"] in positions.NAMES.values()}
         self.conn.execute("UPDATE teams SET featured = 0")
         self.conn.execute("DELETE FROM players")
         nicknames = set()
@@ -194,7 +219,7 @@ class Writer:
                 self.conn.execute(
                     "INSERT INTO players (nickname, role, team_id, account_id, avatar_url) "
                     "VALUES (:n, :r, :t, :account, :avatar)",
-                    {"n": nickname, "r": p["role"], "t": team_id, "account": p["account_id"],
+                    {"n": nickname, "r": positions.NAMES.get(p["position"]) or previous.get(p["account_id"]), "t": team_id, "account": p["account_id"],
                      "avatar": p["avatar"]},
                 )
 
@@ -264,7 +289,7 @@ def sync(log=print) -> int:
     state = _state()
 
     teams_and_rosters = None
-    if started - state.get("last_roster_sync", 0) >= ROSTER_EVERY:
+    if started - state.get(ROSTER_STATE, 0) >= ROSTER_EVERY:
         log("Команди і склади...")
         teams_and_rosters = fetch_teams_and_rosters(log)
 
@@ -278,7 +303,7 @@ def sync(log=print) -> int:
         if teams_and_rosters:
             teams, featured, rosters = teams_and_rosters
             writer.save_featured(featured, rosters)
-            writer.set_state("last_roster_sync", started)
+            writer.set_state(ROSTER_STATE, started)
         added = writer.save_maps(maps)
         if teams_and_rosters:
             writer.save_team_info(teams)  # після матчів, щоб охопити й щойно додані команди
