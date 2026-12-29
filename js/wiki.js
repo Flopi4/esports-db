@@ -266,7 +266,7 @@ function buildItemHtml(row, games, items) {
 const recentBuildHtml = (game, items) => `
     <div class="recent-build">
         <span class="result ${game.win ? "W" : "L"}">${game.win ? "В" : "П"}</span>
-        <div class="recent-player"><b>${escapeHtml(game.player)}</b>
+        <div class="recent-player"><b>${escapeHtml(game.player ?? "Невідомий гравець")}</b>
             <span class="muted small">${game.kda.join(" / ")} · ${clock(game.duration)}</span>
             <span class="muted small">${escapeHtml(game.league ?? "")}</span></div>
         <div class="recent-items">${game.items.map(row => `
@@ -275,25 +275,32 @@ const recentBuildHtml = (game, items) => `
 
 function buildsHtml({ groups, items }, position) {
     const group = groups.find(g => g.position === position);
+    return `
+        <div class="toggle" role="group" aria-label="Позиція">${groups.map(g =>
+            `<button type="button" data-position="${g.position}" aria-pressed="${g === group}"${g.games ? "" : ' disabled title="За рік жодного матчу на цій позиції"'}>${
+                escapeHtml(g.title)}${g.position ? ` <span class="muted">${g.games && g.share < 1 ? "&lt;1" : Math.round(g.share)}%</span>` : ""}</button>`).join("")}</div>
+        <p class="muted small">Турнірні матчі за ${group.days === 90 ? "90 днів" : "рік"}: ${group.position ? "останні " : ""}${matchesCount(group.games)}${group.enough ? `, вінрейт ${percent(group.wins, group.games)}` : ""}.
+            ${group.enough ? "Біля предмета: як часто його купують, звичайний час покупки й вінрейт." : "Для статистики цього замало, тому нижче лише самі збірки."}
+            Відсоток біля позиції показує, як часто на ній грають героя.</p>
+        ${group.enough ? buildStatsHtml(group, items) : ""}
+        ${group.recent.length ? `<h3>Останні збірки гравців</h3><div class="recent-builds">${group.recent.map(g => recentBuildHtml(g, items)).join("")}</div>` : ""}`;
+}
+
+function buildStatsHtml(group, items) {
     const list = (title, note, rows, games) => `
         <section><h3>${title}</h3><p class="muted small">${note}</p>${rows.map(r => buildItemHtml(r, games, items)).join("")}</section>`;
     return `
-        <div class="toggle" role="group" aria-label="Позиція">${groups.map(g =>
-            `<button type="button" data-position="${g.position}" aria-pressed="${g === group}">${escapeHtml(g.title)} <span class="muted">${g.games}</span></button>`).join("")}</div>
-        <p class="muted small">Турнірні матчі за останні 90 днів: ${matchesCount(group.games)}, вінрейт ${percent(group.wins, group.games)}.
-            Біля предмета: як часто його купують, звичайний час покупки й вінрейт.</p>
         <div class="build-start"><h3>Стартові предмети</h3><div>${group.start.map(row => `
             <div>${shopItemHtml(items[row.key], true)}<b>${row.count > 1 ? `×${row.count} ` : ""}</b><span class="muted small">${Math.round(100 * row.games / group.games)}%</span></div>`).join("")}</div></div>
         <div class="build-columns">
             ${group.early.length ? list("Ранні предмети", "черевики й дрібниці", group.early, group.games) : ""}
             ${group.slots.map((s, n) => list(`${n + 1}-й предмет`, matchesCount(s.games), s.items, s.games)).join("")}
-        </div>
-        ${group.recent.length ? `<h3>Останні збірки гравців</h3><div class="recent-builds">${group.recent.map(g => recentBuildHtml(g, items)).join("")}</div>` : ""}`;
+        </div>`;
 }
 
 function setupBuilds(box, builds) {
     // Спершу позиція, на якій героя беруть найчастіше
-    const main = builds.groups.filter(g => g.position).sort((a, b) => b.games - a.games)[0] ?? builds.groups[0];
+    const main = builds.groups.filter(g => g.games && g.position).sort((a, b) => b.share - a.share)[0] ?? builds.groups[0];
     const show = (position) => { box.innerHTML = buildsHtml(builds, position); };
     setupItemCards(box, new Map(Object.entries(builds.items)));
     box.addEventListener("click", (e) => {
@@ -316,7 +323,7 @@ async function loadHeroPlay(key) {
     play.outerHTML = (data.strong?.length ? heroBlockHtml("half", "Сильний проти", versusHtml(data.strong), note)
             + heroBlockHtml("half", "Слабкий проти", versusHtml(data.weak), note) : "")
         + heroBlockHtml("full", "Збірки предметів", `<div id="heroBuilds"><p class="muted">${data.builds
-            ? "За останні 90 днів замало турнірних матчів із цим героєм."
+            ? "За останній рік немає турнірних матчів із цим героєм."
             : "OpenDota зараз не відповідає. Оновіть сторінку за хвилину."}</p></div>`);
     if (builds) setupBuilds(document.getElementById("heroBuilds"), data.builds);
 }

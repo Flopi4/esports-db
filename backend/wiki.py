@@ -445,9 +445,11 @@ def _load_matchups(hero_id: int) -> list[dict]:
 
 
 def _load_builds(hero_id: int) -> dict:
-    sql = urllib.parse.quote(builds.query(hero_id, time.time()))
+    now = time.time()
+    sql = urllib.parse.quote(builds.query(hero_id, now))
     rows = _request(f"/explorer?sql={sql}")["rows"]
-    return builds.build(rows, items(), db.player_nicknames(sorted({r["account_id"] for r in rows if r["account_id"]})))
+    nicknames = db.player_nicknames(sorted({r["account_id"] for r in rows if r["account_id"]}))
+    return builds.build(rows, items(), nicknames, now)
 
 
 # ---------------------------------------------------------------- пошук і адреси
@@ -509,7 +511,7 @@ def hero_play(key: str):
         ranks, matchups, build = pool.map(lambda job: _optional(*job), (
             ("ranks", _load_ranks),
             (f"matchups-{hero_id}", lambda: _load_matchups(hero_id)),
-            (f"builds-{hero_id}", lambda: _load_builds(hero_id)),
+            (f"position-builds-{hero_id}", lambda: _load_builds(hero_id)),
         ))
     against, enough = [], 0
     for enough in MATCHUP_GAMES:

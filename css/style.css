@@ -1055,7 +1055,9 @@ a.result.L:hover { color: var(--loss); }
 /* Збірки предметів */
 #heroBuilds .toggle { flex-wrap: wrap; margin-bottom: 8px; }
 #heroBuilds .toggle button { padding: 7px 14px; }
+#heroBuilds .toggle button:disabled { opacity: 0.4; cursor: default; }
 #heroBuilds h3 { font-size: 14px; }
+#heroBuilds > p + h3 { margin-top: 14px; }
 #heroBuilds .shop-item { display: block; flex: none; width: 48px; }
 .build-start { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 14px 0; }
 .build-start > div { display: flex; flex-wrap: wrap; gap: 12px; }
