@@ -472,12 +472,6 @@ def _recipe_cost(item: dict, parts: list[dict]) -> int:
     return max(0, item["cost"] - sum(p["cost"] for p in parts))
 
 
-def _recipe(item: dict, data: dict[str, dict]) -> dict:
-    """Складники предмета, без їхніх власних складників."""
-    parts = [data[key] for key in item["recipes"][0] if key in data]
-    return {"parts": [_short(p) for p in parts], "recipe_cost": _recipe_cost(item, parts)}
-
-
 def _short(item: dict) -> dict:
     return {key: item[key] for key in ("key", "name", "img", "cost")}
 
@@ -524,8 +518,7 @@ def item(key: str):
     recipes = []
     for parts in base["recipes"]:
         known = [data[part] for part in parts if part in data]
-        recipes.append({"parts": [{**_short(p), **(_recipe(p, data) if p["recipes"] else {"parts": [], "recipe_cost": 0})}
-                                  for p in known], "recipe_cost": _recipe_cost(base, known)})
+        recipes.append({"parts": [_short(p) for p in known], "recipe_cost": _recipe_cost(base, known)})
     return {
         **_short(base), "tier": base["tier"], "section": SHOP_SECTIONS.get(base["section"]),
         "current": bool(base["section"] or base["tier"]), "recipes": recipes,

@@ -967,56 +967,56 @@ a.result.L:hover { color: var(--loss); }
 .shop h3 span { font-weight: 400; }
 
 /* Сторінка предмета */
-.craft-tree { --cell: 44px; padding: 14px; overflow-x: auto; }
-.craft-tree.dense { --cell: 32px; }
-.craft-tree ul { display: flex; justify-content: center; margin: 0; padding: 0; list-style: none; }
-.craft-tree li { position: relative; flex: none; padding: 14px 3px 0; }
-.craft-tree .shop-item { display: block; width: var(--cell); margin: 0 auto; font-size: 11px; white-space: nowrap; }
-.craft-tree > .shop-item { width: 60px; }
-.craft-tree .recipe { display: grid; place-items: center; overflow: hidden; color: var(--text-gray); font-size: 9px; }
-.craft-tree.dense .recipe { font-size: 7px; }
-/* Лінії: відросток від батька, поперечка між сусідами й відросток до кожної частини */
-.craft-tree ul:not(.up) { position: relative; padding-top: 10px; }
-.craft-tree ul:not(.up)::before { content: ""; position: absolute; top: 0; left: 50%; height: 10px; border-left: 1px solid var(--text-gray); }
-.craft-tree li::before, .craft-tree li::after { content: ""; position: absolute; top: 0; width: 50%; height: 12px; border-top: 1px solid var(--text-gray); }
-.craft-tree li::before { right: 50%; }
-.craft-tree li::after { left: 50%; border-left: 1px solid var(--text-gray); }
-.craft-tree li:first-child::before, .craft-tree li:last-child::after { border-top: 0; }
-.craft-tree .up { position: relative; padding-bottom: 10px; }
-.craft-tree .up::after { content: ""; position: absolute; bottom: 0; left: 50%; height: 10px; border-left: 1px solid var(--text-gray); }
-.craft-tree .up li { padding: 0 3px 14px; }
-.craft-tree .up li::before, .craft-tree .up li::after { top: auto; bottom: 0; border-top: 0; border-bottom: 1px solid var(--text-gray); }
-.craft-tree .up li:first-child::before, .craft-tree .up li:last-child::after { border-bottom: 0; }
+.item-top { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.item-top > div { min-width: 0; padding: 18px; }
+.item-top > div + div { border-left: 1px solid var(--line); }
+.item-face { flex: 0 0 290px; }
+.item-about { flex: 1; }
+.item-side { flex: 0 0 390px; }
+.item-face .item-portrait { width: 120px; }
+.item-face h1 { margin-top: 12px; }
+.item-numbers { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0; }
+.item-numbers b { display: block; font-size: 20px; line-height: 1.3; }
+.bonus-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.bonus-chips li { padding: 7px 12px; background: var(--surface-2); border-radius: 5px; }
+.item-ability { margin-bottom: 8px; padding: 12px 14px; background: #241d2e; border-radius: 6px; line-height: 1.55; }
+.item-ability h3 { margin-bottom: 4px; color: var(--accent-2); font-size: 14px; }
+.item-ability p { white-space: pre-line; }
+.item-about summary { width: fit-content; margin-top: 12px; color: var(--accent-2); cursor: pointer; }
+.item-about .lore { margin-top: 12px; }
+.item-block + .item-block, .item-block + #itemTimes { margin-top: 22px; }
+.item-block h2, .hero-strip h2 { margin-bottom: 10px; font-size: 16px; }
+.recipe-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.recipe-line .shop-item { width: 58px; }
+.recipe-line .recipe { display: grid; place-items: center; color: var(--text-gray); font-size: 11px; }
+.recipe-line .plus { color: var(--text-gray); font-size: 20px; }
+.time-columns { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.time-columns div { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; white-space: nowrap; }
+.time-columns i { min-height: 2px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.time-columns .top i { background: var(--accent-2); }
 
-@media (max-width: 370px) {
-    .craft-tree { --cell: 40px; padding-inline: 6px; }
-    .craft-tree.dense { --cell: 29px; }
-    .craft-tree li, .craft-tree .up li { padding-inline: 2px; }
+.hero-strip { margin-top: 20px; }
+.hero-strip h2:has(+ p) { margin-bottom: 0; }
+.hero-strip p { margin-bottom: 10px; }
+.hero-strip > div { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 10px; }
+.hero-strip a { font-size: 13px; text-align: center; overflow-wrap: anywhere; }
+.hero-strip b { display: block; font-variant-numeric: tabular-nums; }
+.hero-strip .portrait { display: block; width: 100%; aspect-ratio: 16 / 10; margin-bottom: 5px; object-fit: cover; border-radius: 5px; }
+.hero-strip a:hover .portrait { outline: 2px solid var(--accent-2); }
+@media (max-width: 1100px) {
+    .item-top { flex-wrap: wrap; }
+    .item-about { flex-basis: 300px; }
+    .item-side { flex: 1 0 100%; }
+    .item-top > .item-side { border-left: 0; border-top: 1px solid var(--line); }
+    .hero-strip > div { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
-
-#itemTotals { display: flex; gap: 24px; }
-.buyers-table { table-layout: fixed; font-variant-numeric: tabular-nums; }
-.buyers-table th:not(:first-child) { width: 20%; }
-.buyers-table td { padding-block: 6px; }
-.buyers-table th button { padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
-.buyers-table th button:hover, .buyers-table [aria-sort] button { color: var(--text); }
-.buyers-table [aria-sort] button::after { content: " ▾"; }
-.buyer { display: flex; align-items: center; gap: 10px; }
-.buyer span { min-width: 0; overflow-wrap: anywhere; }
-.buyer:hover { color: var(--accent-2); }
-.meter { display: block; height: 4px; margin-top: 3px; }
-.meter s { display: block; height: 100%; border-radius: 2px; background: var(--win); }
-.buyer-games .meter s { background: var(--accent); }
-@media (max-width: 600px) {
-    .buyers-table .buyer-wins { display: none; }
-    .buyers-table th:not(:first-child) { width: 25%; }
+@media (max-width: 700px) {
+    .item-top { display: block; }
+    .item-top > div { padding: 14px; }
+    .item-top > div + div { border-left: 0; border-top: 1px solid var(--line); }
+    .hero-strip > div { gap: 8px; }
+    .hero-strip a { font-size: 12px; }
 }
-.time-rows { padding: 8px 14px 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.time-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 46px 50px; align-items: center; gap: 8px; padding: 4px 0; }
-.time-row > :nth-child(n + 3) { text-align: right; }
-.time-row i { height: 6px; }
-.time-row s { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.purchase-note { padding: 0 14px 12px; }
 
 /* Зачарування нейтральних предметів */
 #itemsPage #enhancements h2 { margin: 24px 0 6px; }

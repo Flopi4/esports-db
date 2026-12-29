@@ -382,104 +382,66 @@ function setupItemCards(page, items) {
 const bonusesHtml = (bonuses) => `<ul class="bonuses">${bonuses.map(b =>
     `<li><b class="${toneClass(b.title)}">${escapeHtml(b.value)}</b> ${escapeHtml(b.title)}</li>`).join("")}</ul>`;
 
-// Дерево складання: згори те, що роблять із предмета, знизу його складники та їхні власні частини
-const recipeNodeHtml = (cost) => cost
-    ? `<li><div class="shop-item" title="Рецепт"><span class="no-image recipe">рецепт</span><span class="gold">${number(cost)}</span></div></li>` : "";
-const treePartsHtml = (recipe) => recipe.parts?.length
-    ? `<ul>${recipe.parts.map(p => `<li>${shopItemHtml(p)}${treePartsHtml(p)}</li>`).join("")}${recipeNodeHtml(recipe.recipe_cost)}</ul>` : "";
-const leavesCount = (recipe) => recipe.parts.reduce((sum, p) => sum + (p.parts?.length ? leavesCount(p) : 1), recipe.recipe_cost ? 1 : 0);
+// Бонуси плашками, здібності предмета окремими блоками
+const bonusChipsHtml = (bonuses) => bonuses.length ? `<ul class="bonus-chips">${bonuses.map(b =>
+    `<li><b class="${toneClass(b.title)}">${escapeHtml(b.value)}</b> ${escapeHtml(b.title)}</li>`).join("")}</ul>` : "";
+const abilitiesHtml = (blocks) => blocks.map(b => `
+    <div class="item-ability">${b.title ? `<h3>${escapeHtml(b.title)}</h3>` : ""}<p>${escapeHtml(b.text.replace(/\n\s*\n/g, "\n"))}</p></div>`).join("");
 
-const treeHtml = (item, recipe, upgrades) => `
-    <div class="craft-tree${recipe && leavesCount(recipe) > 6 ? " dense" : ""}">
-        ${upgrades.length ? `<ul class="up">${upgrades.map(u => `<li>${shopItemHtml(u)}</li>`).join("")}</ul>` : ""}
-        <div class="shop-item active">${item.img ? `<img src="${escapeHtml(item.img)}" alt="${escapeHtml(item.name)}" width="88" height="64">` : '<span class="no-image">?</span>'}</div>
-        ${recipe ? treePartsHtml(recipe) : ""}
-    </div>`;
+const itemBlockHtml = (title, body) => `<section class="item-block"><h2>${title}</h2>${body}</section>`;
 
-function craftHtml(i) {
-    if (!i.recipes.length) return i.builds_into.length ? panelHtml("Входить до складу", treeHtml(i, null, i.builds_into)) : "";
-    return i.recipes.map((r, n) => panelHtml(i.recipes.length > 1 ? `Складання, варіант ${n + 1}` : "Складання",
-        treeHtml(i, r, n ? [] : i.builds_into))).join("");
-}
+// Складники в рядок: частина + частина + рецепт
+const recipeHtml = (recipe) => `<div class="recipe-line">${[
+    ...recipe.parts.map(p => shopItemHtml(p)),
+    ...recipe.recipe_cost ? [`<div class="shop-item"><span class="no-image recipe">рецепт</span><span class="gold">${number(recipe.recipe_cost)}</span></div>`] : [],
+].join('<span class="plus">+</span>')}</div>`;
 
-// Герої, які купують предмет. Стовпці сортуються, спершу видно лише найчастіших
+// ------------ хто й коли купує предмет, за розібраними матчами OpenDota
+
 const FEW_GAMES = 30; // за меншої кількості покупок вінрейт випадковий
-const BUYERS_SHOWN = 15;
-const BUYER_COLUMNS = {
-    games: ["Покупки", h => h.games],
-    wins: ["Перемоги", h => h.wins],
-    rate: ["Вінрейт", h => h.games < FEW_GAMES ? -1 : h.wins / h.games],
-};
+const winrateHtml = ({ games, wins }) => games < FEW_GAMES ? '<span class="muted">–</span>'
+    : `<span class="${wins * 2 >= games ? "win" : "loss"}">${percent(wins, games)}</span>`;
+const numberTileHtml = (value, label) => `<div><b>${value}</b><span class="muted small">${label}</span></div>`;
+const minute = (seconds) => seconds % 60 ? clock(seconds) : seconds / 60;
 
-function buyersHtml(heroes, sort, all) {
-    const most = { games: Math.max(...heroes.map(h => h.games)), wins: Math.max(1, ...heroes.map(h => h.wins)), rate: 1 };
-    const rows = [...heroes].sort((a, b) => BUYER_COLUMNS[sort][1](b) - BUYER_COLUMNS[sort][1](a) || b.games - a.games);
-    const cell = (h, key) => {
-        const value = BUYER_COLUMNS[key][1](h);
-        return `<td class="buyer-${key}">${value < 0 ? "–" : key === "rate" ? percent(h.wins, h.games) : number(value)}
-            <i class="meter"><s style="width:${(100 * Math.max(0, value) / most[key]).toFixed(1)}%"></s></i></td>`;
-    };
-    return panelHtml("Хто купує", `
-        <table class="buyers-table">
-            <thead><tr><th>Герой</th>${Object.entries(BUYER_COLUMNS).map(([key, [title]]) =>
-                `<th class="buyer-${key}"${key === sort ? ' aria-sort="descending"' : ""}><button type="button" data-sort="${key}">${title}</button></th>`).join("")}</tr></thead>
-            <tbody>${(all ? rows : rows.slice(0, BUYERS_SHOWN)).map(h => `
-                <tr><td><a class="buyer" href="${heroUrl(h.key)}">${imageHtml("hero", h)}<span>${escapeHtml(h.name)}</span></a></td>${
-                    Object.keys(BUYER_COLUMNS).map(key => cell(h, key)).join("")}</tr>`).join("")}</tbody>
-        </table>
-        ${all || rows.length <= BUYERS_SHOWN ? "" : `<div class="more"><button class="btn ghost" type="button" data-all>Показати всіх героїв (${rows.length})</button></div>`}`,
-        "покупки до 30-ї хвилини");
-}
-
-function setupBuyers(box, heroes) {
-    let sort = "games", all = false;
-    const show = () => { box.innerHTML = buyersHtml(heroes, sort, all); };
-    box.addEventListener("click", (e) => {
-        const button = e.target.closest("button");
-        if (!button) return;
-        if (button.dataset.sort) sort = button.dataset.sort;
-        else all = true;
-        show();
-        box.querySelector(`[data-sort="${sort}"]`).focus({ preventScroll: true });
-    });
-    show();
-}
-
-// Коли купують предмет, за розібраними матчами OpenDota
 function timesHtml(data) {
     const most = Math.max(...data.times.map(t => t.games));
-    let since = 0;
-    const times = data.times.map(t => {
-        const row = t.games ? `
-            <div class="time-row"><span>${since ? `${clock(since)}–${clock(t.until)}` : `до ${clock(t.until)}`}</span>
-                <i><s style="width:${(100 * t.games / most).toFixed(1)}%"></s></i>
-                <span>${percent(t.games, data.games)}</span><b>${t.games < FEW_GAMES ? "–" : percent(t.wins, t.games)}</b></div>` : "";
-        since = t.until;
-        return row;
-    }).join("");
-    return panelHtml("Коли купують", `<div class="time-rows"><div class="time-row muted small"><span>Хвилина</span><i></i><span>Частка</span><span>Вінрейт</span></div>${times}</div>
-        <p class="muted small purchase-note">Розібрані матчі OpenDota, лише покупки до 30-ї хвилини. Де їх менше ${FEW_GAMES}, вінрейту немає.</p>`);
+    return `<div class="time-columns">${data.times.map((t, n) => `
+        <div${t.games === most ? ' class="top"' : ""}><b>${percent(t.games, data.games)}</b><i style="height:${Math.round(100 * t.games / most)}px"></i>
+            <span>${n ? `${minute(data.times[n - 1].until)}–` : "до "}${minute(t.until)}</span>${winrateHtml(t)}</div>`).join("")}</div>
+        <p class="muted small">Хвилина гри: зверху частка покупок, знизу вінрейт. Лише до 30-ї хвилини, пізніших покупок OpenDota не рахує.</p>`;
+}
+
+const heroStripHtml = (title, note, heroes, value) => `
+    <section class="hero-strip"><h2>${title}</h2>${note ? `<p class="muted small">${note}</p>` : ""}
+        <div>${heroes.slice(0, 10).map(h => `<a href="${heroUrl(h.key)}">${imageHtml("portrait", h)}${escapeHtml(h.name)}<b>${value(h)}</b></a>`).join("")}</div>
+    </section>`;
+
+function buyersHtml(data) {
+    const enough = Math.max(FEW_GAMES, Math.round(data.games / 100)); // щоб угору не потрапляли герої з кількома вдалими іграми
+    const best = data.heroes.filter(h => h.games >= enough).sort((a, b) => b.wins / b.games - a.wins / a.games);
+    return heroStripHtml("Купують найчастіше", "", data.heroes, h => number(h.games))
+        + (best.length > 2 ? heroStripHtml("Найкращий вінрейт із ним", `Найменше покупок на героя: ${number(enough)}`, best, winrateHtml) : "");
 }
 
 // Окремо від сторінки, бо OpenDota відповідає не одразу
 async function loadPurchases(key) {
-    const [times, buyers] = ["itemTimes", "itemBuyers"].map(id => document.getElementById(id));
+    const [times, buyers, numbers] = ["itemTimes", "itemBuyers", "itemNumbers"].map(id => document.getElementById(id));
     if (!times) return;
     try {
         const data = await apiGet(`/items/${encodeURIComponent(key)}/purchases`);
         if (data.games >= 50) { // з меншої кількості покупок нічого не видно
             const wins = data.times.reduce((sum, t) => sum + t.wins, 0);
-            document.getElementById("itemTotals").innerHTML = `
-                <div class="price"><b>${number(data.games)}</b><span class="muted small">покупок</span></div>
-                <div class="price"><b class="${wins * 2 >= data.games ? "win" : "loss"}">${percent(wins, data.games)}</b><span class="muted small">вінрейт</span></div>`;
-            times.innerHTML = timesHtml(data);
-            setupBuyers(buyers, data.heroes);
+            numbers.insertAdjacentHTML("beforeend", numberTileHtml(winrateHtml({ games: data.games, wins }), "вінрейт") + numberTileHtml(number(data.games), "покупок"));
+            times.innerHTML = itemBlockHtml("Коли купують", timesHtml(data));
+            buyers.innerHTML = buyersHtml(data);
             return;
         }
     } catch (error) {
         console.error(error);
     }
-    times.remove();
+    if (times.parentElement.children.length === 1) times.parentElement.remove(); // у колонці більше нічого немає
+    else times.remove();
     buyers.remove();
 }
 
@@ -490,36 +452,32 @@ async function itemPageHtml() {
     const tier = i.tier && (await neutralsOrNull())?.find(t => t.tier === i.tier);
     const place = i.tier ? `Нейтральний предмет, ступінь ${i.tier}` : i.section ?? "";
     const facts = factHtml("Перезарядка", i.cooldown && `${i.cooldown} с`) + factHtml("Мана", i.mana) + factHtml("Дальність", i.range);
-    const about = blocksHtml(i.text) + notesHtml(i.notes) + (i.lore ? `<p class="muted lore">${escapeHtml(i.lore)}</p>` : "");
-    const parts = i.recipes.flatMap(r => r.parts).flatMap(p => [p, ...p.parts]);
     setupItemCards(document.getElementById("itemPage"),
-        new Map([...parts, ...i.builds_into].map(o => [o.key, o])));
-    const timed = i.section && i.cost >= 1400;
+        new Map([...i.recipes.flatMap(r => r.parts), ...i.builds_into].map(o => [o.key, o])));
+    const side = i.recipes.map((r, n) => itemBlockHtml(i.recipes.length > 1 ? `Складання, варіант ${n + 1}` : "Складання", recipeHtml(r))).join("")
+        + (i.builds_into.length ? itemBlockHtml("Входить до складу", `<div class="recipe-line">${i.builds_into.map(o => shopItemHtml(o)).join("")}</div>`) : "")
+        + (tier ? itemBlockHtml("Як отримати", `<p>Виготовляють за <b>${tier.cost}</b> лютиту, починаючи з <b class="tone-time">${tier.start}</b>. Лютит дають зачищені табори нейтральних кріпів.</p>`) : "")
+        + (i.section && i.cost >= 1400 ? '<div id="itemTimes"></div>' : "");
     return `
-        <div class="profile">
-            ${imageHtml("item-portrait", i)}
-            <div class="grow">
+        ${i.current ? "" : '<p class="message panel">Цього предмета немає в переліку крамниці: його отримують іншим способом або вже прибрали з гри.</p>'}
+        <div class="item-top">
+            <div class="item-face">
+                ${imageHtml("item-portrait", i)}
                 <h1>${escapeHtml(i.name)}</h1>
                 <p class="muted">${[i.name_uk, place].filter(Boolean).map(escapeHtml).join(" · ")}</p>
+                <div class="item-numbers" id="itemNumbers">${i.cost && !i.tier ? numberTileHtml(`<span class="gold">${number(i.cost)}</span>`, "золота") : ""}${
+                    tier ? numberTileHtml(`<span class="tone-time">з ${tier.start}</span>`, "доступний") + numberTileHtml(tier.cost, "лютиту") : ""}</div>
                 ${facts ? `<div class="facts">${facts}</div>` : ""}
             </div>
-            <div id="itemTotals"></div>
-            ${i.cost && !i.tier ? `<div class="price"><b class="gold">${number(i.cost)}</b><span class="muted small">золота</span></div>` : ""}
-            ${tier ? `<div class="price"><b class="tone-time">з ${tier.start}</b><span class="muted small">${tier.cost} лютиту</span></div>` : ""}
-        </div>
-        ${i.current ? "" : '<p class="message panel">Цього предмета немає в переліку крамниці: його отримують іншим способом або вже прибрали з гри.</p>'}
-        <div class="wiki-layout">
-            <div class="stack">
-                ${about ? panelHtml("Опис", `<div class="panel-body item-text">${about}</div>`) : ""}
-                ${timed ? '<div id="itemBuyers"></div>' : ""}
+            <div class="item-about">
+                ${bonusChipsHtml(i.bonuses)}
+                ${abilitiesHtml(i.text)}
+                ${notesHtml(i.notes)}
+                ${i.lore ? `<p class="muted lore">${escapeHtml(i.lore)}</p>` : ""}
             </div>
-            <div class="stack">
-                ${i.bonuses.length ? panelHtml("Бонуси", bonusesHtml(i.bonuses)) : ""}
-                ${craftHtml(i)}
-                ${tier ? panelHtml("Як отримати", `<div class="panel-body">Виготовляють за <b>${tier.cost}</b> лютиту, починаючи з <b class="tone-time">${tier.start}</b>. Лютит дають зачищені табори нейтральних кріпів.</div>`) : ""}
-                ${timed ? '<div id="itemTimes"></div>' : ""}
-            </div>
+            ${side ? `<div class="item-side">${side}</div>` : ""}
         </div>
+        <div id="itemBuyers"></div>
         ${tier ? `<div class="item-enhancements"><h2>Зачарування ступеня ${i.tier}</h2><p class="muted enhancement-note">${ENHANCEMENT_NOTE}</p>${enhancementGroupsHtml(tier)}</div>` : ""}`;
 }
 
