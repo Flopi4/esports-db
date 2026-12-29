@@ -116,6 +116,17 @@ def _averages(matches: list[dict]) -> dict:
     return found
 
 
+def _top_heroes(matches: list[dict], count: int = 3) -> list[dict]:
+    """Найчастіші герої в цих матчах."""
+    by_hero = defaultdict(list)
+    for m in matches:
+        if m["hero"].get("key"):
+            by_hero[m["hero"]["key"]].append(m)
+    top = sorted(by_hero.values(), key=len, reverse=True)[:count]
+    return [{**games[0]["hero"], "games": len(games), "wins": sum(m["won"] is True for m in games),
+             "losses": sum(m["won"] is False for m in games)} for games in top]
+
+
 def _load(account_id: int) -> dict:
     with ThreadPoolExecutor(max_workers=len(PATHS)) as pool:
         jobs = {key: pool.submit(_request, f"/players/{account_id}{path}") for key, path in PATHS.items()}
@@ -256,6 +267,7 @@ def my_positions(user: dict = Depends(auth.require_user)):
                 "wins": sum(m["won"] is True for m in played[number]),
                 "losses": sum(m["won"] is False for m in played[number]),
                 "averages": _averages(played[number]),
+                "heroes": _top_heroes(played[number]),
             }
             for number, name in positions.NAMES.items()
         ],

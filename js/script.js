@@ -640,6 +640,40 @@ function favoritesHtml({ teams, players, matches }) {
 const NO_MATCHES_HTML = messageHtml(`OpenDota поки не бачить ваших матчів. У Dota 2 відкрийте Налаштування → Спільнота
     й увімкніть «Expose Public Match Data» (відкриті дані матчів), а потім натисніть «Оновити».`);
 
+// Табличка позиції: коло з вінрейтом, три найчастіші герої та середні показники
+function positionHtml(p, position) {
+    const a = p.averages;
+    const winrate = p.wins + p.losses ? p.wins / (p.wins + p.losses) : 0;
+    const round = (value) => value === undefined ? "–" : number(Math.round(value));
+    const tiles = [
+        ["gold", round(a.gold_per_min), "золото/хв"], ["xp", round(a.xp_per_min), "досвід/хв"], ["hits", round(a.last_hits), "кріпи"],
+        ["damage", round(a.hero_damage), "шкода"], ["length", a.duration === undefined ? "–" : clock(a.duration), "тривалість"],
+        ["kills", a.kills === undefined ? "–" : a.kills.toFixed(1), "вбивства"],
+    ];
+    return `
+        <section class="panel position p${position}">
+            <div class="position-head">
+                <svg viewBox="0 0 64 64" role="img" aria-label="Вінрейт ${percent(p.wins, p.wins + p.losses)}">
+                    <circle cx="32" cy="32" r="27"/>
+                    <circle class="part" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="${(100 * winrate).toFixed(1)} 100"/>
+                    <text x="32" y="37" text-anchor="middle">${p.games ? `${Math.round(100 * winrate)}%` : "–"}</text>
+                </svg>
+                <div><h2>${p.name}</h2>
+                    <span class="muted">${p.games ? matchesCount(p.games) : "матчів не знайдено"}</span>
+                    ${p.games ? `<b title="Вбивства / смерті / допомоги"><span class="win">${a.kills?.toFixed(1)}</span> / <span class="loss">${a.deaths?.toFixed(1)}</span> / ${a.assists?.toFixed(1)}</b>` : ""}
+                </div>
+            </div>
+            ${p.games ? `
+            <div class="position-heroes">${p.heroes.map(h => `
+                <a href="${heroUrl(h.key)}" title="${escapeHtml(h.name)}: ${matchesCount(h.games)}, вінрейт ${percent(h.wins, h.wins + h.losses)}">
+                    <img src="${escapeHtml(h.img)}" alt="" loading="lazy" width="256" height="144">
+                    <span>${escapeHtml(h.name)}</span><small class="muted">${number(h.games)} · ${percent(h.wins, h.wins + h.losses)}</small>
+                </a>`).join("")}</div>
+            <div class="position-tiles">${tiles.map(([kind, value, label]) =>
+                `<div><b class="${kind}">${value}</b><span class="muted">${label}</span></div>`).join("")}</div>` : ""}
+        </section>`;
+}
+
 // Середнє за кожну з п'яти позицій: окремі таблички під загальною
 async function setupMyPositions() {
     const box = document.getElementById("myPositions");
@@ -652,9 +686,7 @@ async function setupMyPositions() {
         box.innerHTML = '<p class="message panel">Середнє за позиціями зараз недоступне: OpenDota не відповідає.</p>';
         return;
     }
-    box.innerHTML = data.positions.map(p => panelHtml(p.name,
-        p.games ? averagesHtml(p.averages) : messageHtml("Матчів на цій позиції не знайдено."),
-        p.games ? `<span class="muted">${matchesCount(p.games)} · вінрейт</span> <b>${percent(p.wins, p.wins + p.losses)}</b>` : "")).join("")
+    box.innerHTML = data.positions.map((p, i) => positionHtml(p, i + 1)).join("")
         + `<p class="muted small">Позицію визначено за лінією та фармом у ${number(data.known)} з ${number(data.total)} матчів.
             Решта: OpenDota не знає лінії або режим незвичайний, як-от Turbo.</p>`;
 }
