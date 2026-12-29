@@ -53,6 +53,8 @@ function formatDate(iso) {
 const teamUrl = (name) => `history.html?team=${encodeURIComponent(name)}`;
 const playerUrl = (name) => `player.html?name=${encodeURIComponent(name)}`;
 const matchUrl = (mapId) => `match.html?id=${mapId}`;
+const heroUrl = (key) => `hero.html?key=${encodeURIComponent(key)}`;
+const itemUrl = (key) => `item.html?key=${encodeURIComponent(key)}`;
 const tournamentUrl = (name) => `tournaments.html?open=${encodeURIComponent(name)}`;
 
 // OpenDota має різні команди з однаковою назвою, у базі до них дописано номер: "NaiLong #10121935".
@@ -573,7 +575,7 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seco
 const heroHtml = (hero) => `
     <span class="team">
         ${hero.img ? `<img class="hero" src="${escapeHtml(hero.img)}" alt="" loading="lazy" data-letter="${escapeHtml(hero.name[0])}">` : ""}
-        <span>${escapeHtml(hero.name)}</span>
+        ${hero.key ? `<a href="${heroUrl(hero.key)}">${escapeHtml(hero.name)}</a>` : `<span>${escapeHtml(hero.name)}</span>`}
     </span>`;
 
 const wonClass = (won) => won === null ? "D" : won ? "W" : "L";
@@ -824,6 +826,10 @@ const imageHtml = (className, { name, img }) => img
     ? `<img class="${className}" src="${escapeHtml(img)}" alt="${escapeHtml(name)}" title="${escapeHtml(name)}" loading="lazy">`
     : `<span class="${className} no-image" title="${escapeHtml(name)}">?</span>`;
 
+// Те саме зображення з посиланням на сторінку героя (heroUrl) або предмета (itemUrl)
+const linkedImageHtml = (url, className, thing) => thing.key
+    ? `<a class="pic" href="${url(thing.key)}">${imageHtml(className, thing)}</a>` : imageHtml(className, thing);
+
 const matchPlayerName = (p) => p.nickname || p.name || "Невідомий гравець";
 const matchPlayerHtml = (p) => p.nickname
     ? `<a href="${playerUrl(p.nickname)}">${escapeHtml(p.nickname)}</a>` : `<span>${escapeHtml(matchPlayerName(p))}</span>`;
@@ -852,7 +858,7 @@ function mapTabsHtml(series, current) {
 function lineupHtml(players) {
     const cards = (team) => players.filter(p => p.team === team).map(p => `
         <div class="hero-card t${team}">
-            ${imageHtml("portrait", p.hero)}
+            ${p.hero.key ? `<a href="${heroUrl(p.hero.key)}">${imageHtml("portrait", p.hero)}</a>` : imageHtml("portrait", p.hero)}
             <span class="kda">${kdaHtml(p)}</span>
             <span class="gold small" title="Загальна цінність">${number(p.net_worth ?? 0)}</span>
             <span class="nick small">${matchPlayerHtml(p)}</span>
@@ -873,7 +879,7 @@ function matchTableHtml(players) {
         </tr></thead>
         <tbody>${players.map(p => `
             <tr>
-                <td><div class="who">${imageHtml("hero", p.hero)}<div>${matchPlayerHtml(p)}<br><span class="muted small">${escapeHtml(p.hero.name)}</span></div></div></td>
+                <td><div class="who">${linkedImageHtml(heroUrl, "hero", p.hero)}<div>${matchPlayerHtml(p)}<br><span class="muted small">${escapeHtml(p.hero.name)}</span></div></div></td>
                 <td class="num">${p.level ?? "–"}</td>
                 <td class="num">${kdaHtml(p)}</td>
                 <td class="num gold">${cell(p.net_worth)}</td>
@@ -882,7 +888,7 @@ function matchTableHtml(players) {
                 <td class="num c2">${cell(p.hero_damage)}</td>
                 <td class="num c3">${cell(p.tower_damage)}</td>
                 <td class="num c3">${cell(p.hero_healing)}</td>
-                <td class="items"><div>${p.items.map(i => imageHtml("item", i)).join("")}${p.neutral ? imageHtml("item neutral", p.neutral) : ""}</div></td>
+                <td class="items"><div>${p.items.map(i => linkedImageHtml(itemUrl, "item", i)).join("")}${p.neutral ? linkedImageHtml(itemUrl, "item neutral", p.neutral) : ""}</div></td>
             </tr>`).join("")}
         </tbody></table>`;
 }
@@ -890,7 +896,7 @@ function matchTableHtml(players) {
 function draftHtml(draft, series) {
     const heroes = (team, pick) => draft.map((d, i) => ({ ...d, order: i + 1 }))
         .filter(d => d.team === team && d.pick === pick)
-        .map(d => `<span class="${pick ? "pick" : "ban"}">${imageHtml("hero", d.hero)}<i>${d.order}</i></span>`).join("");
+        .map(d => `<span class="${pick ? "pick" : "ban"}">${linkedImageHtml(heroUrl, "hero", d.hero)}<i>${d.order}</i></span>`).join("");
     return [1, 2].map(team => `
         <div class="draft-team">
             <b class="team-key t${team}">${escapeHtml(shortName(series[`team${team}`]))}</b>
@@ -1098,6 +1104,8 @@ const SEARCH_KINDS = {
     team: { label: "Команда", url: name => teamUrl(name) },
     player: { label: "Гравець", url: name => playerUrl(name) },
     tournament: { label: "Турнір", url: name => tournamentUrl(name) },
+    hero: { label: "Герой", url: (name, key) => heroUrl(key) },
+    item: { label: "Предмет", url: (name, key) => itemUrl(key) },
 };
 
 // Виділяє в назві частину, що збіглася із запитом
@@ -1112,10 +1120,10 @@ function suggestionHtml(item, index, query, boxId) {
     const kind = SEARCH_KINDS[item.kind];
     return `
         <a class="suggestion" id="${boxId}-${index}" role="option" aria-selected="false"
-            data-name="${escapeHtml(item.name)}" href="${kind.url(item.name)}">
+            data-name="${escapeHtml(item.name)}" href="${kind.url(item.name, item.key)}">
             ${item.kind === "tournament" ? '<span class="logo logo-empty">🏆</span>' : logoHtml(item.name, item.logo_url)}
             <span class="suggestion-name">${markMatch(item.name, query)}</span>
-            <span class="suggestion-note">${kind.label} · ${escapeHtml(item.note)}</span>
+            <span class="suggestion-note">${kind.label}${item.key ? "" : ` · ${escapeHtml(item.note)}`}</span>
         </a>
     `;
 }

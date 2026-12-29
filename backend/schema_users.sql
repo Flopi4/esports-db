@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS map_details (
     data        MEDIUMTEXT NOT NULL
 ) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
 
+-- Довідник героїв і предметів у вигляді JSON, оновлюється раз на добу
+CREATE TABLE IF NOT EXISTS game_data (
+    name        VARCHAR(50) NOT NULL PRIMARY KEY,
+    loaded_at   BIGINT NOT NULL,
+    data        MEDIUMTEXT NOT NULL
+) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
+
 -- Повідомлення з форми контактів
 CREATE TABLE IF NOT EXISTS messages (
     id          INTEGER NOT NULL /*! AUTO_INCREMENT */ PRIMARY KEY,

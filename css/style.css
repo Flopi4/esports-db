@@ -533,7 +533,7 @@ textarea { resize: vertical; }
     .layout { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1160px) {
     .navbar-inner { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
     .user-link { order: 1; margin-left: auto; max-width: 150px; }
     .nav-toggle { display: block; order: 2; }
@@ -752,4 +752,82 @@ a.result.L:hover { color: var(--loss); }
     .map-score, .map-score .kills { gap: 8px; }
     .hero-card .kda { font-size: 11px; }
     .pick .hero { width: 50px; height: 28px; }
+}
+
+/* ============================================================
+   Довідник: герої та предмети
+   ============================================================ */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; padding: 14px; }
+.tile { overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; font-size: 12px; font-weight: 600; text-align: center; }
+.tile:hover { border-color: var(--accent-2); }
+.tile img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.tile span { display: block; padding: 5px 4px; }
+#heroesPage { display: grid; gap: 14px; }
+
+.attribute::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--dot); }
+.attribute.str { --dot: #e5533d; }
+.attribute.agi { --dot: #5fd38d; }
+.attribute.int { --dot: #5aa9e8; }
+.attribute.all { --dot: #e8b65a; }
+
+.wiki-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.wiki-layout .stack { min-width: 0; }
+.lines { white-space: pre-line; overflow-wrap: anywhere; }
+
+.hero-portrait { width: 214px; height: auto; border-radius: 5px; }
+.item-portrait { width: 88px; height: 64px; object-fit: cover; border-radius: 5px; }
+.profile .summary { max-width: 75ch; margin-top: 8px; }
+.price { text-align: right; }
+.price b { display: block; font-size: 26px; line-height: 1.2; }
+
+.ability { display: flex; gap: 14px; padding: 14px; }
+.ability + .ability, .upgrade + .upgrade { border-top: 1px solid var(--line); }
+.ability > img { flex: none; width: 64px; height: 64px; border-radius: 5px; }
+.ability .grow { flex: 1; min-width: 0; }
+.ability h3 { font-size: 15px; }
+.ability h3 .muted { font-weight: 400; }
+.ability h4, .item-text h4 { margin: 10px 0 2px; font-size: 14px; color: var(--accent-2); }
+.item-text h4:first-child { margin-top: 0; }
+.ability details, .item-text details, .item-text .lore { margin-top: 10px; }
+.ability summary, .item-text summary { width: fit-content; color: var(--accent-2); cursor: pointer; }
+.tag { display: inline-block; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); color: var(--text-gray); font-size: 12px; font-weight: 400; }
+.facts { display: flex; flex-wrap: wrap; gap: 3px 16px; margin: 6px 0 8px; font-size: 13px; }
+.notes { margin: 6px 0 0; padding-left: 18px; }
+
+.values { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 24px; margin: 10px 0 0; font-size: 13px; }
+.values div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.values dt { color: var(--text-gray); min-width: 0; overflow-wrap: anywhere; }
+.values dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.values dd .muted { font-weight: 400; }
+.values.one { grid-template-columns: minmax(0, 1fr); margin: 0; padding: 6px 14px 10px; }
+.values.one div:last-child { border-bottom: none; }
+
+.upgrade { display: flex; gap: 12px; padding: 12px 14px; }
+.upgrade img { flex: none; width: 40px; height: 40px; border-radius: 4px; }
+.upgrade div { min-width: 0; }
+
+.talents { display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); gap: 1px 0; font-size: 13px; }
+.talents > * { display: flex; align-items: center; justify-content: center; padding: 9px 8px; text-align: center; overflow-wrap: anywhere; }
+.talents b { color: var(--accent-2); padding: 0; background: var(--surface-2); }
+.talents > :nth-child(n + 4) { border-top: 1px solid var(--line); }
+
+.item-row { display: flex; align-items: center; gap: 10px; padding: 7px 14px; }
+.item-row + .item-row { border-top: 1px solid var(--line); }
+a.item-row:hover { background: var(--hover); }
+.item-row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.item-row .item { flex: none; }
+.item.recipe { border: 1px dashed var(--text-gray); }
+.bonuses { margin: 0; padding: 10px 14px; list-style: none; }
+.bonuses li { padding: 3px 0; }
+.bonuses b { color: var(--win); }
+.pic { display: inline-flex; }
+.pic:hover img { outline: 2px solid var(--accent-2); }
+
+@media (max-width: 1000px) { .wiki-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+    .tiles { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; padding: 10px; }
+    .hero-portrait { width: 100%; }
+    .ability { gap: 10px; }
+    .ability > img { width: 44px; height: 44px; }
+    .values { grid-template-columns: minmax(0, 1fr); }
 }

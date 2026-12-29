@@ -63,7 +63,8 @@ def _hero_list() -> dict[int, dict]:
     loaded_at, heroes = _heroes
     if time.time() - loaded_at > HEROES_CACHE_TIME:
         heroes = {
-            h["id"]: {"name": h["localized_name"], "img": IMAGES + h["img"].rstrip("?")}
+            h["id"]: {"key": h["name"].removeprefix("npc_dota_hero_"), "name": h["localized_name"],
+                      "img": IMAGES + h["img"].rstrip("?")}
             for h in _request("/heroStats")
         }
         _heroes = (time.time(), heroes)

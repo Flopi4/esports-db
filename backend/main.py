@@ -18,6 +18,7 @@ import messages
 import players as players_api
 import user_profile
 import sync_opendota
+import wiki
 
 log = logging.getLogger("uvicorn.error")
 SYNC_EVERY = 15 * 60  # секунд між оновленнями з OpenDota
@@ -52,7 +53,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="DOTABASE API",
     description="API для сайту DOTABASE: команди, гравці, матчі, рейтинг, турніри, пошук, профіль.",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 
@@ -70,6 +71,7 @@ app.include_router(user_profile.router)
 app.include_router(messages.router)
 app.include_router(players_api.router)
 app.include_router(maps.router)
+app.include_router(wiki.router)
 
 
 @app.get("/api/health", summary="Перевірка, що API працює")
@@ -159,12 +161,12 @@ def entity_matches(name: str):
     return data
 
 
-@app.get("/api/search", summary="Пошук команд, гравців і турнірів")
+@app.get("/api/search", summary="Пошук команд, гравців, турнірів, героїв і предметів")
 def search(
     q: str = Query(..., min_length=1, max_length=50),
     kind: Literal["team", "tournament"] | None = Query(None, description="Шукати лише команди або турніри"),
 ):
-    return {"query": q, "results": db.search(q, kind=kind)}
+    return {"query": q, "results": db.search(q, kind=kind, extra=None if kind else wiki.search_entries())}
 
 
 # ---------------------------------------------------------------- турніри

@@ -13,7 +13,8 @@ from collections import deque
 from fastapi import APIRouter, HTTPException
 
 import db
-from user_profile import IMAGES, _hero_list, _request
+import wiki
+from user_profile import _hero_list, _request
 
 log = logging.getLogger("uvicorn.error")
 
@@ -22,7 +23,6 @@ RETRY_NEW = 30 * 60         # як часто перечитувати карт�
 RETRY_OLD = 7 * 86400       # старі необроблені карти вже навряд чи зміняться
 NEW_MAP = 3 * 86400
 LIMITS = ((60, 25), (86400, 1500))  # не більше запитів за хвилину й за добу: ліміт OpenDota спільний на весь сайт
-ITEMS_CACHE_TIME = 86400
 
 PLAYER_FIELDS = ["hero_id", "account_id", "level", "kills", "deaths", "assists", "net_worth", "last_hits", "denies",
                  "gold_per_min", "xp_per_min", "hero_damage", "tower_damage", "hero_healing"]
@@ -31,8 +31,6 @@ BUILDING = re.compile(r"npc_dota_(goodguys|badguys)_(tower\d|melee_rax|range_rax
 
 router = APIRouter(prefix="/api/maps", tags=["Матчі"])
 _locks = [threading.Lock() for _ in range(32)]
-_items: tuple[float, dict] = (0, {})
-_items_lock = threading.Lock()
 _requests: deque[float] = deque()
 _requests_lock = threading.Lock()
 
@@ -47,23 +45,6 @@ def _take_request() -> bool:
             return False
         _requests.append(now)
         return True
-
-
-def _item_list() -> dict[int, dict]:
-    global _items
-    with _items_lock:
-        loaded_at, items = _items
-        if time.time() - loaded_at > ITEMS_CACHE_TIME:
-            try:
-                items = {
-                    item["id"]: {"name": item.get("dname") or key.replace("_", " "),
-                                 "img": IMAGES + item["img"].split("?")[0]}
-                    for key, item in _request("/constants/items").items() if item.get("id") and item.get("img")
-                }
-                _items = (time.time(), items)
-            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-                log.warning("Список предметів: OpenDota не відповіла (%r)", error)
-        return items
 
 
 def _events(m: dict) -> list[dict]:
@@ -185,7 +166,7 @@ def details(map_id: int):
     except (OSError, ValueError, KeyError, TypeError) as error:
         log.warning("Список героїв: OpenDota не відповіла (%r)", error)
         heroes = {}
-    items = _item_list()
+    items = wiki.items_by_id()
     nicknames = db.player_nicknames([p["account_id"] for p in data["players"] if p["account_id"]])
 
     def hero(row: dict) -> dict:

@@ -548,6 +548,20 @@ def save_map(map_id: int, data: str) -> None:
          {"id": map_id, "now": int(time.time()), "data": data})
 
 
+def load_game_data(name: str) -> dict | None:
+    """Збережені дані довідника (JSON) і час, коли їх завантажено."""
+    conn = connect()
+    try:
+        return conn.fetchone("SELECT loaded_at, data FROM game_data WHERE name = :name", {"name": name})
+    finally:
+        conn.close()
+
+
+def save_game_data(name: str, data: str) -> None:
+    _run("REPLACE INTO game_data (name, loaded_at, data) VALUES (:name, :now, :data)",
+         {"name": name, "now": int(time.time()), "data": data})
+
+
 def ranking(min_matches: int = 3) -> list[dict]:
     """Рейтинг команд за вінрейтом. Усе рахує сама база (GROUP BY по view team_results)."""
     conn = connect()
@@ -593,8 +607,8 @@ def _search_rank(query: str, name: str, tag: str | None = None) -> int | None:
     return 3 if len(query) >= 3 and query in name else None
 
 
-def search(query: str, limit: int = 8, kind: str | None = None) -> list[dict]:
-    """Пошук команд, гравців і турнірів без урахування регістру.
+def search(query: str, limit: int = 8, kind: str | None = None, extra: list[dict] | None = None) -> list[dict]:
+    """Пошук команд, гравців і турнірів, а також extra (героїв і предметів) без урахування регістру.
     Спершу точніші збіги, серед однакових провідні команди та ті, що мають більше матчів.
     kind="team" або "tournament" шукає лише їх (для турнірів тоді потрібні ті, чиї матчі є в базі)."""
     q = " ".join(query.lower().split())
@@ -636,6 +650,11 @@ def search(query: str, limit: int = 8, kind: str | None = None) -> list[dict]:
         # новіші турніри першими: замість кількості матчів порівнюємо номер дня
         day = date.fromisoformat(str(t["last_day"])).toordinal() if t["last_day"] else 0
         add("tournament", t, t["discipline"], False, day)
+
+    for e in extra or []:
+        ranks = [rank for tag in (None, *e["tags"]) if (rank := _search_rank(q, e["name"], tag)) is not None]
+        if ranks:
+            found.append((min(ranks), False, 0, {k: v for k, v in e.items() if k != "tags"}))
 
     found.sort(key=lambda entry: (*entry[:3], entry[3]["name"]))  # назва: сталий порядок рівних
     return [entry[3] for entry in found[:limit]]
