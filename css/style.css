@@ -967,16 +967,50 @@ a.result.L:hover { color: var(--loss); }
 .shop h3 span { font-weight: 400; }
 
 /* Сторінка предмета */
-.craft { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 14px; padding: 14px; }
-.craft-part { text-align: center; font-size: 14px; font-weight: 600; line-height: 1.35; }
-.craft-part .shop-item { display: block; width: 88px; margin: 0 auto 4px; font-weight: 400; }
-.craft-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; margin-top: 6px; font-weight: 400; }
-.item-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 9px; padding: 12px 14px; }
-.buyers { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1px; background: var(--line); }
-.buyer { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: var(--surface); }
-.buyer:hover { background: var(--hover); }
-.buyer .grow { flex: 1; min-width: 0; }
-.buyer b { min-width: 48px; text-align: right; }
+.craft-tree { --cell: 44px; padding: 14px; overflow-x: auto; }
+.craft-tree.dense { --cell: 32px; }
+.craft-tree ul { display: flex; justify-content: center; margin: 0; padding: 0; list-style: none; }
+.craft-tree li { position: relative; flex: none; padding: 14px 3px 0; }
+.craft-tree .shop-item { display: block; width: var(--cell); margin: 0 auto; font-size: 11px; white-space: nowrap; }
+.craft-tree > .shop-item { width: 60px; }
+.craft-tree .recipe { display: grid; place-items: center; overflow: hidden; color: var(--text-gray); font-size: 9px; }
+.craft-tree.dense .recipe { font-size: 7px; }
+/* Лінії: відросток від батька, поперечка між сусідами й відросток до кожної частини */
+.craft-tree ul:not(.up) { position: relative; padding-top: 10px; }
+.craft-tree ul:not(.up)::before { content: ""; position: absolute; top: 0; left: 50%; height: 10px; border-left: 1px solid var(--text-gray); }
+.craft-tree li::before, .craft-tree li::after { content: ""; position: absolute; top: 0; width: 50%; height: 12px; border-top: 1px solid var(--text-gray); }
+.craft-tree li::before { right: 50%; }
+.craft-tree li::after { left: 50%; border-left: 1px solid var(--text-gray); }
+.craft-tree li:first-child::before, .craft-tree li:last-child::after { border-top: 0; }
+.craft-tree .up { position: relative; padding-bottom: 10px; }
+.craft-tree .up::after { content: ""; position: absolute; bottom: 0; left: 50%; height: 10px; border-left: 1px solid var(--text-gray); }
+.craft-tree .up li { padding: 0 3px 14px; }
+.craft-tree .up li::before, .craft-tree .up li::after { top: auto; bottom: 0; border-top: 0; border-bottom: 1px solid var(--text-gray); }
+.craft-tree .up li:first-child::before, .craft-tree .up li:last-child::after { border-bottom: 0; }
+
+@media (max-width: 370px) {
+    .craft-tree { --cell: 40px; padding-inline: 6px; }
+    .craft-tree.dense { --cell: 29px; }
+    .craft-tree li, .craft-tree .up li { padding-inline: 2px; }
+}
+
+#itemTotals { display: flex; gap: 24px; }
+.buyers-table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+.buyers-table th:not(:first-child) { width: 20%; }
+.buyers-table td { padding-block: 6px; }
+.buyers-table th button { padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.buyers-table th button:hover, .buyers-table [aria-sort] button { color: var(--text); }
+.buyers-table [aria-sort] button::after { content: " ▾"; }
+.buyer { display: flex; align-items: center; gap: 10px; }
+.buyer span { min-width: 0; overflow-wrap: anywhere; }
+.buyer:hover { color: var(--accent-2); }
+.meter { display: block; height: 4px; margin-top: 3px; }
+.meter s { display: block; height: 100%; border-radius: 2px; background: var(--win); }
+.buyer-games .meter s { background: var(--accent); }
+@media (max-width: 600px) {
+    .buyers-table .buyer-wins { display: none; }
+    .buyers-table th:not(:first-child) { width: 25%; }
+}
 .time-rows { padding: 8px 14px 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .time-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 46px 50px; align-items: center; gap: 8px; padding: 4px 0; }
 .time-row > :nth-child(n + 3) { text-align: right; }

@@ -424,7 +424,7 @@ def _load_purchases(key: str) -> dict:
     return {
         "times": [{"until": time_, "games": games, "wins": wins} for time_, (games, wins) in sorted(by_time.items())],
         "heroes": [{"id": hero_id, "games": games, "wins": wins}
-                   for hero_id, (games, wins) in sorted(by_hero.items(), key=lambda h: -h[1][0])[:10]],
+                   for hero_id, (games, wins) in sorted(by_hero.items(), key=lambda h: -h[1][0])],
     }
 
 
@@ -505,7 +505,7 @@ def item_purchases(key: str):
         raise HTTPException(status_code=404, detail="Такого предмета немає")
     if base["cost"] < TIMED_COST or not base["section"]:
         return {"games": 0, "times": [], "heroes": []}
-    data = _cached(f"purchases-{base['id']}", lambda: _load_purchases(key))
+    data = _cached(f"buyers-{base['id']}", lambda: _load_purchases(key))
     known = {h["id"]: h for h in heroes()}
     return {
         "games": sum(t["games"] for t in data["times"]), "times": data["times"],
