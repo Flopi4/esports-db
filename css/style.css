@@ -565,12 +565,25 @@ textarea { resize: vertical; }
     td .bar { width: 64px; }
     .hero { width: 36px; height: 20px; }
     .hero + span { overflow-wrap: normal; }
-    .player-maps th, .player-maps td { padding: 8px 6px; }
-    .player-maps .logo { display: none; }
-    .player-maps .team { overflow-wrap: normal; }
     .result { min-width: 32px; padding: 2px 6px; }
     td.when { white-space: normal; }
     .logo.big { width: 52px; height: 52px; }
     .profile h1 { font-size: 22px; }
     .footer-links { margin-left: 0; }
+}
+
+/* Карти гравця: таблиця зважає на ширину своєї панелі, а не екрана, і не рве назви по літерах */
+.panel:has(.player-maps) { container-type: inline-size; }
+.player-maps .team { overflow-wrap: normal; }
+@container (max-width: 860px) {
+    .player-maps th, .player-maps td { padding: 8px 7px; }
+    .player-maps .logo { display: none; }
+    .player-maps :is(th, td):nth-child(5) { display: none; }    /* XPM */
+}
+@container (max-width: 600px) {
+    .player-maps :is(th, td):nth-child(4) { display: none; }    /* GPM */
+}
+@container (max-width: 400px) {
+    .player-maps th, .player-maps td { padding: 8px 4px; }
+    .player-maps .hero { display: none; }
 }
