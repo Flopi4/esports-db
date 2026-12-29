@@ -214,11 +214,6 @@ async function heroPageHtml() {
 
 const costHtml = (cost) => cost ? `<span class="gold">${number(cost)}</span>` : "";
 
-const itemRowHtml = (i) => `
-    <a class="item-row" href="${itemUrl(i.key)}">
-        ${imageHtml("item", i)}<span class="grow">${escapeHtml(i.name)}</span>${costHtml(i.cost)}
-    </a>`;
-
 // Крамниця: групи предметів зібрано в три частини
 const BASIC_SECTIONS = ["Витратні", "Атрибути", "Спорядження", "Різне", "Таємна крамниця"];
 const SHOP_PARTS = [
@@ -233,8 +228,38 @@ const shopItemHtml = (i, neutral) => `
         ${neutral || i.cost === null ? "" : `<span class="gold">${number(i.cost)}</span>`}
     </a>`;
 
+// Час ступенів і зачарування. Без них сторінки предметів усе одно відкриваються
+const neutralsOrNull = () => apiGet("/neutrals").catch(error => { console.error(error); return null; });
+
+// Заголовок групи. У нейтральних ще й хвилина, з якої їх можна виготовити, та ціна в лютиті
+function shopHeadHtml(group, neutrals) {
+    const tier = group.neutral && neutrals?.find(t => group.title.endsWith(` ${t.tier}`));
+    return `<h3>${escapeHtml(group.title.replace("Нейтральні, ступінь", "Ступінь"))}${
+        tier ? `<span>з <b class="tone-time">${tier.start}</b> · ${tier.cost} лютиту</span>` : ""}</h3>`;
+}
+
+// Хто які зачарування може отримати на цьому ступені
+const enhancementGroupsHtml = (tier) => `
+    <div class="enhancements">${tier.enhancements.map((group, i) => `
+        <section class="for${i}"><h3>${group.title}</h3>${group.items.map(e => `
+            <div class="enhancement">${imageHtml("item", e)}
+                <div><b>${escapeHtml(e.name)}</b> <span class="muted small">${escapeHtml(e.name_uk)}</span>
+                    <ul>${e.bonuses.map(b => `<li><b class="${b.value.startsWith("-") && !b.title.includes("часу атаки") ? "loss" : toneClass(b.title)}">${
+                        escapeHtml(b.value)}</b> ${escapeHtml(b.title)}</li>`).join("")}</ul></div>
+            </div>`).join("")}</section>`).join("")}</div>`;
+
+const ENHANCEMENT_NOTE = "Разом із нейтральним предметом вибирають зачарування. Спільні може отримати будь-який герой, решту лише герої з відповідним основним атрибутом.";
+
+const enhancementsHtml = (neutrals, current) => `
+    <h2>Зачарування нейтральних предметів</h2>
+    <p class="muted enhancement-note">${ENHANCEMENT_NOTE}</p>
+    <div class="toggle" role="group" aria-label="Ступінь">${neutrals.map(t =>
+        `<button type="button" data-tier="${t.tier}" aria-pressed="${t.tier === current}">Ступінь ${t.tier}, з ${t.start}</button>`).join("")}</div>
+    ${enhancementGroupsHtml(neutrals.find(t => t.tier === current))}`;
+
 async function itemsHtml() {
-    const groups = await apiGet("/items");
+    const [groups, neutrals] = await Promise.all([apiGet("/items"), neutralsOrNull()]);
+    let tier = 1; // ступінь, для якого показано зачарування
     const [name, kind] = ["itemName", "itemKind"].map(id => document.getElementById(id));
     const render = () => {
         const text = name.value.trim().toLowerCase();
@@ -246,11 +271,19 @@ async function itemsHtml() {
             return part.length ? `
                 <h2>${title}</h2>
                 <div class="shop${part[0].neutral ? " neutral" : ""}">${part.map(g => `
-                    <section><h3>${escapeHtml(g.title.replace("Нейтральні, рівень", "Рівень"))}</h3>
+                    <section>${shopHeadHtml(g, neutrals)}
                         <div class="shop-items">${g.items.map(i => shopItemHtml(i, g.neutral)).join("")}</div></section>`).join("")}</div>` : "";
-        }).join("") || messageHtml("Таких предметів немає. Перевірте назву.");
+        }).join("") + (neutrals && !text && kind.value !== "shop" ? `<div id="enhancements">${enhancementsHtml(neutrals, tier)}</div>` : "")
+            || messageHtml("Таких предметів немає. Перевірте назву.");
     };
     const page = document.getElementById("itemsPage");
+    page.addEventListener("click", (e) => {
+        const button = e.target.closest("[data-tier]");
+        if (!button) return;
+        tier = Number(button.dataset.tier);
+        document.getElementById("enhancements").innerHTML = enhancementsHtml(neutrals, tier);
+        page.querySelector(`[data-tier="${tier}"]`).focus({ preventScroll: true });
+    });
     name.oninput = kind.oninput = () => { page.innerHTML = render(); };
     setupItemCards(page, new Map(groups.flatMap(g => g.items.map(i => [i.key, { ...i, section: g.title }]))));
     return render();
@@ -271,7 +304,7 @@ function setupItemCards(page, items) {
     const cardHtml = (i, full) => `
         <div class="item-card-head">${imageHtml("item-portrait", i)}
             <div><b>${escapeHtml(i.name)}</b>
-                <span class="muted small">${[full?.name_uk, i.section].filter(Boolean).map(escapeHtml).join(" · ")}</span>${costHtml(i.cost)}</div>
+                <span class="muted small">${[full?.name_uk, i.section ?? full?.section].filter(Boolean).map(escapeHtml).join(" · ")}</span>${costHtml(i.cost)}</div>
         </div>
         ${full ? `
             ${full.bonuses.length ? bonusesHtml(full.bonuses) : ""}
@@ -343,25 +376,83 @@ function setupItemCards(page, items) {
     document.addEventListener("click", (e) => { if (touch.matches && !linkOf(e) && !card.contains(e.target)) hide(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
     window.addEventListener("scroll", () => { if (!touch.matches) hide(); }, { passive: true });
-    for (const id of ["itemName", "itemKind"]) document.getElementById(id).addEventListener("input", hide);
+    for (const id of ["itemName", "itemKind"]) document.getElementById(id)?.addEventListener("input", hide);
 }
 
 const bonusesHtml = (bonuses) => `<ul class="bonuses">${bonuses.map(b =>
     `<li><b class="${toneClass(b.title)}">${escapeHtml(b.value)}</b> ${escapeHtml(b.title)}</li>`).join("")}</ul>`;
 
-function recipeHtml(recipe) {
-    const cost = recipe.recipe_cost ? `
-        <div class="item-row"><span class="item recipe" aria-hidden="true"></span><span class="grow">Рецепт</span>${costHtml(recipe.recipe_cost)}</div>` : "";
-    return recipe.parts.map(itemRowHtml).join("") + cost;
+// Складник: іконка з назвою й ціною, а під ними те, з чого складається він сам
+const craftPartHtml = (p) => `
+    <div class="craft-part">
+        ${shopItemHtml(p)}
+        <a href="${itemUrl(p.key)}">${escapeHtml(p.name)}</a>
+        ${p.parts.length ? `<div class="craft-sub"><span class="muted small">з</span>${p.parts.map(sub =>
+            linkedImageHtml(itemUrl, "item", sub)).join("")}${p.recipe_cost ? `<span class="muted small">+ ${number(p.recipe_cost)}</span>` : ""}</div>` : ""}
+    </div>`;
+
+const recipeHtml = (recipe) => `
+    <div class="craft">${recipe.parts.map(craftPartHtml).join("")}${recipe.recipe_cost ? `
+        <div class="craft-part"><div class="shop-item"><span class="no-image recipe" aria-hidden="true"></span><span class="gold">${number(recipe.recipe_cost)}</span></div>Рецепт</div>` : ""}
+    </div>`;
+
+// Коли й хто купує предмет, за розібраними матчами OpenDota
+function purchasesHtml(data) {
+    const most = Math.max(...data.times.map(t => t.games));
+    let since = 0;
+    const times = data.times.map(t => {
+        const row = t.games ? `
+            <div class="time-row"><span>${since ? `${clock(since)}–${clock(t.until)}` : `до ${clock(t.until)}`}</span>
+                <i><s style="width:${(100 * t.games / most).toFixed(1)}%"></s></i>
+                <span>${percent(t.games, data.games)}</span><b>${t.games < 30 ? "–" : percent(t.wins, t.games)}</b></div>` : "";
+        since = t.until;
+        return row;
+    }).join("");
+    return {
+        times: panelHtml("Коли купують", `<div class="time-rows"><div class="time-row muted small"><span>Хвилина</span><i></i><span>Частка</span><span>Вінрейт</span></div>${times}</div>
+            <p class="muted small purchase-note">Лише покупки до 30-ї хвилини, пізніших OpenDota не рахує. Де покупок менше 30, вінрейту немає.</p>`),
+        heroes: panelHtml("Хто купує найчастіше", `<div class="buyers">${data.heroes.map(h => `
+            <a class="buyer" href="${heroUrl(h.key)}">${imageHtml("hero", h)}<span class="grow">${escapeHtml(h.name)}</span>
+                <span class="muted small">${number(h.games)}</span><b>${percent(h.wins, h.games)}</b></a>`).join("")}</div>`, "покупок до 30-ї хвилини і вінрейт"),
+    };
 }
+
+// Окремо від сторінки, бо OpenDota відповідає не одразу
+async function loadPurchases(key) {
+    const [times, buyers] = ["itemTimes", "itemBuyers"].map(id => document.getElementById(id));
+    if (!times) return;
+    try {
+        const data = await apiGet(`/items/${encodeURIComponent(key)}/purchases`);
+        if (data.games >= 50) { // з меншої кількості покупок нічого не видно
+            const html = purchasesHtml(data);
+            times.innerHTML = html.times;
+            buyers.innerHTML = html.heroes;
+            return;
+        }
+    } catch (error) {
+        console.error(error);
+    }
+    times.remove();
+    buyers.remove();
+}
+
+const itemTilesHtml = (items) => `<div class="item-tiles">${items.map(i => shopItemHtml(i, !i.cost)).join("")}</div>`;
 
 async function itemPageHtml() {
     const i = pageKey() && await apiGetOrNull(`/items/${encodeURIComponent(pageKey())}`);
     if (!i) return notFoundHtml("Такого предмета немає.", "items.html", "Усі предмети");
     document.title = `${i.name} | DOTABASE`;
-    const place = i.tier ? `Нейтральний предмет, рівень ${i.tier}` : i.section ?? "";
+    const tier = i.tier && (await neutralsOrNull())?.find(t => t.tier === i.tier);
+    const place = i.tier ? `Нейтральний предмет, ступінь ${i.tier}` : i.section ?? "";
     const facts = factHtml("Перезарядка", i.cooldown && `${i.cooldown} с`) + factHtml("Мана", i.mana) + factHtml("Дальність", i.range);
     const about = blocksHtml(i.text) + notesHtml(i.notes) + (i.lore ? `<p class="muted lore">${escapeHtml(i.lore)}</p>` : "");
+    const parts = i.recipes.flatMap(r => r.parts);
+    setupItemCards(document.getElementById("itemPage"),
+        new Map([...parts, ...i.builds_into, ...i.others.map(o => ({ ...o, section: place }))].map(o => [o.key, o])));
+    const timed = i.section && i.cost >= 1400;
+    const others = i.others.length ? panelHtml(i.tier ? `Інші предмети ступеня ${i.tier}` : `Ще в розділі «${escapeHtml(i.section)}»`,
+        itemTilesHtml(i.others), i.others.length) : "";
+    const wide = !timed && !parts.length; // ліва колонка коротка, тож сусідні предмети показуємо в ній
     return `
         <div class="profile">
             ${imageHtml("item-portrait", i)}
@@ -370,24 +461,31 @@ async function itemPageHtml() {
                 <p class="muted">${[i.name_uk, place].filter(Boolean).map(escapeHtml).join(" · ")}</p>
                 ${facts ? `<div class="facts">${facts}</div>` : ""}
             </div>
-            ${i.cost ? `<div class="price"><b class="gold">${number(i.cost)}</b><span class="muted small">золота</span></div>` : ""}
+            ${i.cost && !i.tier ? `<div class="price"><b class="gold">${number(i.cost)}</b><span class="muted small">золота</span></div>` : ""}
+            ${tier ? `<div class="price"><b class="tone-time">з ${tier.start}</b><span class="muted small">${tier.cost} лютиту</span></div>` : ""}
         </div>
         ${i.current ? "" : '<p class="message panel">Цього предмета немає в переліку крамниці: його отримують іншим способом або вже прибрали з гри.</p>'}
         <div class="wiki-layout">
             <div class="stack">
                 ${about ? panelHtml("Опис", `<div class="panel-body item-text">${about}</div>`) : ""}
-                ${i.builds_into.length ? panelHtml("Входить до складу", i.builds_into.map(itemRowHtml).join(""), i.builds_into.length) : ""}
+                ${i.recipes.map((r, n) => panelHtml(i.recipes.length > 1 ? `Складання, варіант ${n + 1}` : "Складання", recipeHtml(r))).join("")}
+                ${timed ? '<div id="itemBuyers"></div>' : ""}
+                ${i.builds_into.length ? panelHtml("Входить до складу", itemTilesHtml(i.builds_into), i.builds_into.length) : ""}
+                ${wide ? others : ""}
             </div>
             <div class="stack">
                 ${i.bonuses.length ? panelHtml("Бонуси", bonusesHtml(i.bonuses)) : ""}
-                ${i.recipes.map((r, n) => panelHtml(i.recipes.length > 1 ? `Складається з, варіант ${n + 1}` : "Складається з", recipeHtml(r))).join("")}
+                ${tier ? panelHtml("Як отримати", `<div class="panel-body">Виготовляють за <b>${tier.cost}</b> лютиту, починаючи з <b class="tone-time">${tier.start}</b>. Лютит дають зачищені табори нейтральних кріпів.</div>`) : ""}
+                ${timed ? '<div id="itemTimes"></div>' : ""}
+                ${wide ? "" : others}
             </div>
-        </div>`;
+        </div>
+        ${tier ? `<div class="item-enhancements"><h2>Зачарування ступеня ${i.tier}</h2><p class="muted enhancement-note">${ENHANCEMENT_NOTE}</p>${enhancementGroupsHtml(tier)}</div>` : ""}`;
 }
 
 document.addEventListener("DOMContentLoaded", () => {
     fillPage("heroesPage", heroesHtml);
     fillPage("heroPage", heroPageHtml);
     fillPage("itemsPage", itemsHtml);
-    fillPage("itemPage", itemPageHtml);
+    fillPage("itemPage", itemPageHtml).then(() => loadPurchases(pageKey()));
 });

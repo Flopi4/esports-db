@@ -11,6 +11,7 @@ import re
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
 from fastapi import APIRouter, HTTPException
@@ -20,12 +21,14 @@ from user_profile import IMAGES, _request
 
 log = logging.getLogger("uvicorn.error")
 
-VERSION = 1             # збільшити, якщо зміниться вигляд збережених даних
+VERSION = 2             # збільшити, якщо зміниться вигляд збережених даних
 CACHE_TIME = 86400
 RETRY_AFTER = 600       # джерело не відповіло, показуємо збережене: наступна спроба не раніше
 FAILED_FOR = 60         # те саме, коли збереженого немає: пошук і сторінки не чекають щоразу
 DOTA = "https://www.dota2.com/datafeed/"
-SHOPS = "https://raw.githubusercontent.com/dotabuff/d2vpkr/master/dota/scripts/shops.txt"
+GAME_FILES = "https://raw.githubusercontent.com/dotabuff/d2vpkr/master/dota/scripts/"
+SHOPS = f"{GAME_FILES}shops.txt"
+NEUTRALS = f"{GAME_FILES}npc/neutral_items.txt"
 ABILITY_IMAGES = f"{IMAGES}/apps/dota2/images/dota_react/abilities/"
 INNATE_ICON = f"{IMAGES}/apps/dota2/images/dota_react/icons/innate_icon.png"
 SOURCE_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError)
@@ -40,6 +43,14 @@ SHOP_SECTIONS = {
     "basics": "Аксесуари", "support": "Підтримка", "defense": "Захист", "weapons": "Зброя",
     "artifacts": "Артефакти", "secretshop": "Таємна крамниця",
 }
+# Кому дістається зачарування нейтрального предмета: спільні будь-кому, решта за основним атрибутом героя
+ENHANCEMENT_FOR = {
+    "global": "Будь-який герой", "strength": "Сила", "agility": "Спритність", "intelligence": "Інтелект",
+    "universal": "Універсальні",
+}
+# OpenDota рахує час купівлі предметів від 1400 золота й лише до 30-ї хвилини
+TIMED_COST = 1400
+TIMINGS = (450, 600, 720, 900, 1200, 1500, 1800)
 DAMAGE = {1: "фізична", 2: "магічна", 4: "абсолютна"}
 DISPEL = {1: "лише сильне", 2: "так", 3: "ні"}
 IMMUNITY = {3: "так", 4: "ні", 5: "ні"}
@@ -327,17 +338,23 @@ def items_by_id() -> dict[int, dict]:
         return {}
 
 
-def _bonus(v: dict) -> dict | None:
-    title = v["heading_loc"].strip()
-    if not title or not any(v["values_float"]):
+def _bonus(v: dict, level: int | None = None) -> dict | None:
+    """Рядок бонусу. level: взяти значення лише цього рівня (у зачарувань), інакше всі через риску."""
+    values = v["values_float"]
+    if level and values:
+        values = [values[min(level, len(values)) - 1]]
+    title = _plain(v["heading_loc"])
+    if not title or not any(values):
         return None
-    value = _numbers(v["values_float"]) + ("%" if v["is_percentage"] else "")
-    token = re.fullmatch(r"([+-]?)\s*(%?)\s*\$(\w+)", title)
-    if token:
-        sign, percent, name = token.groups()
-        return {"value": f"{sign}{value}" + (percent if "%" not in value else ""), "title": BONUSES.get(name, name)}
-    sign = title[0] if title[0] in "+-" else ""
-    return {"value": sign + value, "title": _plain(title.lstrip("+-").rstrip(":")).lower()}
+    # Заголовок буває "+$armor", "%+$health", "-швидкості атаки" або звичайним текстом
+    before, sign, after, title = re.fullmatch(r"(%?)\s*([+-]?)\s*(%?)\s*(.*)", title, re.S).groups()
+    if sign:
+        values = [abs(value) for value in values]
+    percent = "%" if v["is_percentage"] or before or after else ""
+    if title.startswith("$"):
+        title = BONUSES.get(title[1:], title[1:])
+    title = title.rstrip(":").lower().replace("додаткового ззх", "золота за хвилину")
+    return {"value": sign + _numbers(values) + percent, "title": title}
 
 
 def _load_item(item_id: int, name: str) -> dict:
@@ -350,6 +367,64 @@ def _load_item(item_id: int, name: str) -> dict:
         "name_uk": name_uk if name_uk != name else None, "text": text, "lore": _plain(i["lore_loc"]) or None, "notes": _notes(i),
         "bonuses": [b for b in map(_bonus, i["special_values"]) if b],
         "cooldown": facts["cooldown"], "mana": facts["mana"], "range": facts["range"],
+    }
+
+
+def _parse_game_file(text: str) -> dict:
+    """Файли гри записано як "ключ" "значення" або "ключ" { ... }."""
+    root: dict = {}
+    stack, key = [root], None
+    for word, brace in re.findall(r'"([^"]*)"|([{}])', re.sub(r"//[^\n]*", "", text)):
+        if brace == "{":
+            stack[-1][key] = child = {}
+            stack.append(child)
+            key = None
+        elif brace == "}":
+            stack.pop()
+        elif key is None:
+            key = word
+        else:
+            stack[-1][key], key = word, None
+    return root
+
+
+def _load_neutrals() -> list[dict]:
+    """Ступені нейтральних предметів: з якої хвилини, скільки коштують і які зачарування кому доступні."""
+    tiers = _parse_game_file(_download(NEUTRALS).decode("utf-8", "replace"))["neutral_items"]["neutral_tiers"]
+    known = items()
+    keys = {key.removeprefix("item_") for tier in tiers.values() for group in tier["enhancements"].values() for key in group}
+    with ThreadPoolExecutor(8) as pool:
+        details = dict(zip(keys, pool.map(
+            lambda key: _dota(f"itemdata?language=ukrainian&item_id={known[key]['id']}")["items"][0], keys)))
+
+    def enhancement(key: str, level: int) -> dict:
+        return {
+            "name": known[key]["name"], "name_uk": details[key]["name_loc"], "img": known[key]["img"],
+            "bonuses": [b for b in (_bonus(v, level) for v in details[key]["special_values"]) if b],
+        }
+
+    return [{
+        "tier": int(number), "start": tier["start_time"], "cost": int(tier["craft_cost"]),
+        "enhancements": [
+            {"title": title, "items": [enhancement(key.removeprefix("item_"), int(level))
+                                       for key, level in tier["enhancements"].get(group, {}).items()]}
+            for group, title in ENHANCEMENT_FOR.items()
+        ],
+    } for number, tier in tiers.items()]
+
+
+def _load_purchases(key: str) -> dict:
+    """Коли й хто купує предмет. Рядки OpenDota: герой, проміжок часу, скільки разів куплено і скільки з них виграно."""
+    by_time = {time_: [0, 0] for time_ in TIMINGS}
+    by_hero: dict[int, list[int]] = {}
+    for row in _request(f"/scenarios/itemTimings?item={key}"):
+        for total in (by_time.setdefault(row["time"], [0, 0]), by_hero.setdefault(row["hero_id"], [0, 0])):
+            total[0] += int(row["games"])
+            total[1] += int(row["wins"])
+    return {
+        "times": [{"until": time_, "games": games, "wins": wins} for time_, (games, wins) in sorted(by_time.items())],
+        "heroes": [{"id": hero_id, "games": games, "wins": wins}
+                   for hero_id, (games, wins) in sorted(by_hero.items(), key=lambda h: -h[1][0])[:10]],
     }
 
 
@@ -393,6 +468,16 @@ def hero(key: str):
             "pro_games": round(sum(h["pro"]["pick"] for h in data) / 10), **details}
 
 
+def _recipe_cost(item: dict, parts: list[dict]) -> int:
+    return max(0, item["cost"] - sum(p["cost"] for p in parts))
+
+
+def _recipe(item: dict, data: dict[str, dict]) -> dict:
+    """Складники предмета, без їхніх власних складників."""
+    parts = [data[key] for key in item["recipes"][0] if key in data]
+    return {"parts": [_short(p) for p in parts], "recipe_cost": _recipe_cost(item, parts)}
+
+
 def _short(item: dict) -> dict:
     return {key: item[key] for key in ("key", "name", "img", "cost")}
 
@@ -403,9 +488,30 @@ def item_list():
     groups = [{"title": title, "neutral": False, "items": [_short(i) for i in data if i["section"] == section]}
               for section, title in SHOP_SECTIONS.items()]
     tiers = sorted({i["tier"] for i in data if i["tier"]})
-    groups += [{"title": f"Нейтральні, рівень {tier}", "neutral": True,
+    groups += [{"title": f"Нейтральні, ступінь {tier}", "neutral": True,
                 "items": [_short(i) for i in data if i["tier"] == tier]} for tier in tiers]
     return [g for g in groups if g["items"]]
+
+
+@router.get("/neutrals", summary="Нейтральні предмети: час ступенів і зачарування за атрибутом героя")
+def neutral_tiers():
+    return _cached("neutrals", _load_neutrals)
+
+
+@router.get("/items/{key}/purchases", summary="Коли й хто купує предмет (до 30-ї хвилини)")
+def item_purchases(key: str):
+    base = items().get(key)
+    if base is None:
+        raise HTTPException(status_code=404, detail="Такого предмета немає")
+    if base["cost"] < TIMED_COST or not base["section"]:
+        return {"games": 0, "times": [], "heroes": []}
+    data = _cached(f"purchases-{base['id']}", lambda: _load_purchases(key))
+    known = {h["id"]: h for h in heroes()}
+    return {
+        "games": sum(t["games"] for t in data["times"]), "times": data["times"],
+        "heroes": [{**{k: known[h["id"]][k] for k in ("key", "name", "img")}, "games": h["games"], "wins": h["wins"]}
+                   for h in data["heroes"] if h["id"] in known],
+    }
 
 
 @router.get("/items/{key}", summary="Предмет: опис, бонуси, склад")
@@ -418,12 +524,15 @@ def item(key: str):
     recipes = []
     for parts in base["recipes"]:
         known = [data[part] for part in parts if part in data]
-        recipes.append({"parts": [_short(p) for p in known],
-                        "recipe_cost": max(0, base["cost"] - sum(p["cost"] for p in known))})
+        recipes.append({"parts": [{**_short(p), **(_recipe(p, data) if p["recipes"] else {"parts": [], "recipe_cost": 0})}
+                                  for p in known], "recipe_cost": _recipe_cost(base, known)})
     return {
         **_short(base), "tier": base["tier"], "section": SHOP_SECTIONS.get(base["section"]),
         "current": bool(base["section"] or base["tier"]), "recipes": recipes,
         "builds_into": [_short(i) for i in sorted(data.values(), key=lambda i: (i["cost"], i["name"]))
                         if i["section"] and any(key in parts for parts in i["recipes"])],
+        "others": [_short(i) for i in sorted(data.values(), key=lambda i: (i["cost"], i["name"]))
+                   if i["key"] != key and (i["tier"] == base["tier"] if base["tier"]
+                                           else base["section"] and i["section"] == base["section"])],
         **details,
     }
