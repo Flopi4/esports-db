@@ -150,7 +150,7 @@ function upgradesHtml(abilities) {
                 <div><b>${title}</b> <span class="muted">${a.granted === key ? "нова здібність" : "покращує"}: ${escapeHtml(a.name_en ?? a.name)}</span>
                     <p class="lines">${escapeHtml(a[key] ?? a.text.map(b => b.text).join("\n"))}</p></div>
             </div>`));
-    return rows.length ? panelHtml("Покращення Аганіма", rows.join("")) : "";
+    return rows.join("");
 }
 
 const talentsHtml = (talents) => `<div class="talents">${[...talents].reverse().map(t =>
@@ -158,56 +158,167 @@ const talentsHtml = (talents) => `<div class="talents">${[...talents].reverse().
 
 function heroStatsHtml(h) {
     const s = h.stats;
+    const main = [["str", "Сила"], ["agi", "Спритність"], ["int", "Інтелект"]];
     const rows = [
-        ["Сила", `${s.str_base} <span class="muted">+${s.str_gain.toFixed(1)} за рівень</span>`],
-        ["Спритність", `${s.agi_base} <span class="muted">+${s.agi_gain.toFixed(1)} за рівень</span>`],
-        ["Інтелект", `${s.int_base} <span class="muted">+${s.int_gain.toFixed(1)} за рівень</span>`],
         ["Здоров'я", `${s.max_health} <span class="muted">+${s.health_regen}/с</span>`],
         ["Мана", `${s.max_mana} <span class="muted">+${s.mana_regen}/с</span>`],
-        ["Шкода атаки", `${s.damage_min}–${s.damage_max}`],
+        ["Шкода", `${s.damage_min}–${s.damage_max}`],
         ["Інтервал атаки", `${Number(s.attack_rate.toFixed(2))} с`],
         ["Дальність атаки", s.attack_range],
+        ["Швидкість руху", s.movement_speed],
         ["Броня", s.armor],
         ["Опір магії", `${Math.round(s.magic_resistance)}%`],
-        ["Швидкість руху", s.movement_speed],
-        ["Огляд удень / вночі", `${s.sight_range_day} / ${s.sight_range_night}`],
+        ["Огляд удень", s.sight_range_day],
+        ["Огляд уночі", s.sight_range_night],
     ];
-    return `<dl class="values one">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="${toneClass(k)}">${v}</dd></div>`).join("")}</dl>`;
+    return `
+        <div class="hero-attributes">${main.map(([key, title]) =>
+            `<div><b class="tone-${key}">${s[`${key}_base`]}</b><span class="muted small">${title} +${s[`${key}_gain`].toFixed(1)}</span></div>`).join("")}</div>
+        <dl class="hero-numbers">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="${toneClass(k)}">${v}</dd></div>`).join("")}</dl>`;
 }
+
+const heroBlockHtml = (width, title, body, note = "") => `
+    <section class="hero-block ${width}"><h2>${title}</h2>${note ? `<p class="muted small">${note}</p>` : ""}${body}</section>`;
+
+// Здібності іконками: опис показуємо для вибраної
+const abilityPickerHtml = (abilities) => `
+    <div class="ability-icons">${abilities.map((a, n) => `
+        <button type="button" data-ability="${n}" aria-pressed="${n === 0}" title="${escapeHtml(a.name_en ?? a.name)}">
+            <img src="${escapeHtml(a.img)}" alt="${escapeHtml(a.name_en ?? a.name)}" width="58" height="58"></button>`).join("")}</div>
+    <div id="abilityText" aria-live="polite">${abilities.length ? abilityHtml(abilities[0]) : ""}</div>`;
+
+function setupAbilities(page, abilities) {
+    page.addEventListener("click", (e) => {
+        const button = e.target.closest("[data-ability]");
+        if (!button) return;
+        for (const other of page.querySelectorAll("[data-ability]")) other.setAttribute("aria-pressed", other === button);
+        document.getElementById("abilityText").innerHTML = abilityHtml(abilities[button.dataset.ability]);
+    });
+}
+
+const LOADING_HTML = '<p class="muted">Завантаження...</p>';
 
 async function heroPageHtml() {
     const h = pageKey() && await apiGetOrNull(`/heroes/${encodeURIComponent(pageKey())}`);
     if (!h) return notFoundHtml("Такого героя немає.", "heroes.html", "Усі герої");
     document.title = `${h.name} | DOTABASE`;
-    const winrate = (part, total) => `<div class="bar"><i style="width: ${total ? 100 * part / total : 0}%"></i></div>`;
+    setupAbilities(document.getElementById("heroPage"), h.abilities);
+    const upgrades = upgradesHtml(h.abilities);
     return `
-        <div class="profile hero-head">
-            <img class="hero-portrait" src="${escapeHtml(h.img)}" alt="" width="256" height="144">
-            <div class="grow">
-                <h1>${escapeHtml(h.name)}</h1>
-                <p>${attributeHtml(h.attribute, h.attribute_name)} <span class="muted">· ${h.melee ? "ближній бій" : "дальній бій"}
-                    · складність ${h.complexity} з 3</span></p>
+        <div class="hero-grid">
+            <section class="hero-block third">
+                <div class="hero-face">
+                    <img src="${escapeHtml(h.img)}" alt="" width="256" height="144">
+                    <div><h1>${escapeHtml(h.name)}</h1>
+                        <p>${attributeHtml(h.attribute, h.attribute_name)}</p>
+                        <p class="muted">${h.melee ? "Ближній бій" : "Дальній бій"}, складність ${h.complexity} з 3</p></div>
+                </div>
                 <p class="muted">${h.roles.map(escapeHtml).join(", ")}</p>
-                <p class="summary">${escapeHtml(h.summary)}</p>
-            </div>
-        </div>
-        <div class="stats">
-            ${statHtml(h.pro.pick, `разів вибрали профі, останні ігри: ${number(h.pro_games)}`)}
-            ${statHtml(h.pro.ban, `разів заборонили профі, останні ігри: ${number(h.pro_games)}`)}
-            ${statHtml(percent(h.pro.win, h.pro.pick), "вінрейт у профі", winrate(h.pro.win, h.pro.pick))}
-            ${statHtml(percent(h.public.win, h.public.pick), "вінрейт у звичайних іграх", winrate(h.public.win, h.public.pick))}
-        </div>
-        <div class="wiki-layout">
-            <div class="stack">
-                ${panelHtml("Здібності", h.abilities.map(abilityHtml).join(""))}
-                ${upgradesHtml(h.abilities)}
-            </div>
-            <div class="stack">
-                ${panelHtml("Характеристики", heroStatsHtml(h), "1 рівень")}
-                ${panelHtml("Таланти", talentsHtml(h.talents))}
-                ${panelHtml("Історія", `<div class="panel-body"><details><summary>Читати</summary><p class="lines">${escapeHtml(h.lore)}</p></details></div>`)}
-            </div>
+                <div class="item-numbers">
+                    ${numberTileHtml(winrateHtml({ games: h.public.pick, wins: h.public.win }), "вінрейт")}
+                    ${numberTileHtml(number(h.public.pick), "матчів")}
+                    ${numberTileHtml(`<span class="${h.pro.pick < MIN_PRO_PICKS ? "muted" : h.pro.win * 2 >= h.pro.pick ? "win" : "loss"}">${percent(h.pro.win, h.pro.pick)}</span>`, "у профі")}
+                    ${numberTileHtml(`${h.pro.pick} / ${h.pro.ban}`, "вибори / бани профі")}
+                </div>
+            </section>
+            ${heroBlockHtml("third", "Вінрейт за рангами", `<div id="heroRanks">${LOADING_HTML}</div>`)}
+            ${heroBlockHtml("third", "Характеристики", heroStatsHtml(h))}
+            ${heroBlockHtml("wide", "Здібності", abilityPickerHtml(h.abilities))}
+            ${heroBlockHtml("third", "Таланти", talentsHtml(h.talents))}
+            ${upgrades ? heroBlockHtml("wide", "Покращення Аганіма", upgrades) : ""}
+            ${heroBlockHtml(upgrades ? "third" : "full", "Про героя", `<p>${escapeHtml(h.summary)}</p>
+                <details><summary>Історія</summary><p class="lines">${escapeHtml(h.lore)}</p></details>`)}
+            <div class="hero-play" id="heroPlay"></div>
         </div>`;
+}
+
+// ------------ герой у матчах: ранги, суперники, збірки
+
+const RANKS = ["Herald", "Guardian", "Crusader", "Archon", "Legend", "Ancient", "Divine+"];
+
+function ranksHtml(ranks) {
+    const rates = ranks.map(([games, wins]) => games ? 100 * wins / games : 0);
+    const known = rates.filter(Boolean);
+    const low = Math.min(...known) - 1, high = Math.max(...known);
+    return `<div class="rank-columns">${ranks.map(([games, wins], n) => `
+        <div title="${matchesCount(games)}"><b>${winrateHtml({ games, wins })}</b>
+            <i class="${wins * 2 >= games ? "up" : "down"}" style="height:${rates[n] ? Math.round(20 + 90 * (rates[n] - low) / (high - low)) : 2}px"></i>
+            <span class="muted">${RANKS[n]}</span></div>`).join("")}</div>
+        <p class="muted small">Висота показує різницю між рангами, а не вінрейт від нуля.</p>`;
+}
+
+const versusHtml = (heroes) => `<div class="versus">${heroes.map(h => `
+    <a href="${heroUrl(h.key)}">${imageHtml("hero", h)}<span class="grow">${escapeHtml(h.name)}</span>
+        <span class="muted small">${matchesCount(h.games)}</span><b>${percent(h.wins, h.games)}</b></a>`).join("")}</div>`;
+
+// Предмет у збірці: частота, звичайний час і вінрейт. Предмети беремо з довідника за ключем
+function buildItemHtml(row, games, items) {
+    const i = items[row.key];
+    return `
+        <div class="build-item">${shopItemHtml(i, true)}
+            <div class="grow"><a href="${itemUrl(i.key)}">${escapeHtml(i.name)}</a>
+                <i class="build-share"><s style="width:${(100 * row.games / games).toFixed(1)}%"></s></i>
+                <span class="build-facts"><b>${Math.round(100 * row.games / games)}%</b>${
+                    row.time === undefined ? "" : `<span class="tone-time">${clock(row.time)}</span>${winrateHtml(row)}`}</span></div>
+        </div>`;
+}
+
+const recentBuildHtml = (game, items) => `
+    <div class="recent-build">
+        <span class="result ${game.win ? "W" : "L"}">${game.win ? "В" : "П"}</span>
+        <div class="recent-player"><b>${escapeHtml(game.player)}</b>
+            <span class="muted small">${game.kda.join(" / ")} · ${clock(game.duration)}</span>
+            <span class="muted small">${escapeHtml(game.league ?? "")}</span></div>
+        <div class="recent-items">${game.items.map(row => `
+            <div>${shopItemHtml(items[row.key], true)}<span class="muted small">${clock(row.time)}</span></div>`).join("")}</div>
+    </div>`;
+
+function buildsHtml({ groups, items }, position) {
+    const group = groups.find(g => g.position === position);
+    const list = (title, note, rows, games) => `
+        <section><h3>${title}</h3><p class="muted small">${note}</p>${rows.map(r => buildItemHtml(r, games, items)).join("")}</section>`;
+    return `
+        <div class="toggle" role="group" aria-label="Позиція">${groups.map(g =>
+            `<button type="button" data-position="${g.position}" aria-pressed="${g === group}">${escapeHtml(g.title)} <span class="muted">${g.games}</span></button>`).join("")}</div>
+        <p class="muted small">Турнірні матчі за останні 90 днів: ${matchesCount(group.games)}, вінрейт ${percent(group.wins, group.games)}.
+            Біля предмета: як часто його купують, звичайний час покупки й вінрейт.</p>
+        <div class="build-start"><h3>Стартові предмети</h3><div>${group.start.map(row => `
+            <div>${shopItemHtml(items[row.key], true)}<b>${row.count > 1 ? `×${row.count} ` : ""}</b><span class="muted small">${Math.round(100 * row.games / group.games)}%</span></div>`).join("")}</div></div>
+        <div class="build-columns">
+            ${group.early.length ? list("Ранні предмети", "черевики й дрібниці", group.early, group.games) : ""}
+            ${group.slots.map((s, n) => list(`${n + 1}-й предмет`, matchesCount(s.games), s.items, s.games)).join("")}
+        </div>
+        ${group.recent.length ? `<h3>Останні збірки гравців</h3><div class="recent-builds">${group.recent.map(g => recentBuildHtml(g, items)).join("")}</div>` : ""}`;
+}
+
+function setupBuilds(box, builds) {
+    // Спершу позиція, на якій героя беруть найчастіше
+    const main = builds.groups.filter(g => g.position).sort((a, b) => b.games - a.games)[0] ?? builds.groups[0];
+    const show = (position) => { box.innerHTML = buildsHtml(builds, position); };
+    setupItemCards(box, new Map(Object.entries(builds.items)));
+    box.addEventListener("click", (e) => {
+        const button = e.target.closest("[data-position]");
+        if (!button) return;
+        show(Number(button.dataset.position));
+        box.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+    });
+    show(main.position);
+}
+
+// Окремо від сторінки, бо OpenDota відповідає не одразу
+async function loadHeroPlay(key) {
+    const [ranks, play] = ["heroRanks", "heroPlay"].map(id => document.getElementById(id));
+    if (!play) return;
+    const data = await apiGet(`/heroes/${encodeURIComponent(key)}/play`).catch(error => { console.error(error); return {}; });
+    ranks.innerHTML = data.ranks ? ranksHtml(data.ranks) : '<p class="muted">Зараз немає даних.</p>';
+    const note = `Турнірні матчі за рік, від ${data.min_games} проти героя`;
+    const builds = data.builds?.groups.length;
+    play.outerHTML = (data.strong?.length ? heroBlockHtml("half", "Сильний проти", versusHtml(data.strong), note)
+            + heroBlockHtml("half", "Слабкий проти", versusHtml(data.weak), note) : "")
+        + heroBlockHtml("full", "Збірки предметів", `<div id="heroBuilds"><p class="muted">${data.builds
+            ? "За останні 90 днів замало турнірних матчів із цим героєм."
+            : "OpenDota зараз не відповідає. Оновіть сторінку за хвилину."}</p></div>`);
+    if (builds) setupBuilds(document.getElementById("heroBuilds"), data.builds);
 }
 
 // ---------------------------------------------------------------- предмети
@@ -483,7 +594,7 @@ async function itemPageHtml() {
 
 document.addEventListener("DOMContentLoaded", () => {
     fillPage("heroesPage", heroesHtml);
-    fillPage("heroPage", heroPageHtml);
+    fillPage("heroPage", heroPageHtml).then(() => loadHeroPlay(pageKey()));
     fillPage("itemsPage", itemsHtml);
     fillPage("itemPage", itemPageHtml).then(() => loadPurchases(pageKey()));
 });

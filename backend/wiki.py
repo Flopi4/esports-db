@@ -10,12 +10,14 @@ import logging
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
 from fastapi import APIRouter, HTTPException
 
+import builds
 import db
 from user_profile import IMAGES, _request
 
@@ -51,6 +53,7 @@ ENHANCEMENT_FOR = {
 # OpenDota рахує час купівлі предметів від 1400 золота й лише до 30-ї хвилини
 TIMED_COST = 1400
 TIMINGS = (450, 600, 720, 900, 1200, 1500, 1800)
+MATCHUP_GAMES = (50, 20)    # стільки карт проти героя досить, щоб вінрейт щось казав (друге для рідкісних героїв)
 DAMAGE = {1: "фізична", 2: "магічна", 4: "абсолютна"}
 DISPEL = {1: "лише сильне", 2: "так", 3: "ні"}
 IMMUNITY = {3: "так", 4: "ні", 5: "ні"}
@@ -428,6 +431,25 @@ def _load_purchases(key: str) -> dict:
     }
 
 
+def _load_ranks() -> dict:
+    """Вибори й перемоги героїв за рангами, від Herald до Divine разом з Immortal."""
+    return {str(h["id"]): [[(h.get(f"{rank}_pick") or 0) + (h.get("8_pick") or 0 if rank == 7 else 0),
+                            (h.get(f"{rank}_win") or 0) + (h.get("8_win") or 0 if rank == 7 else 0)] for rank in range(1, 8)]
+            for h in _request("/heroStats")}
+
+
+def _load_matchups(hero_id: int) -> list[dict]:
+    """Проти кого грав герой у турнірних матчах за останній рік."""
+    return [{"id": row["hero_id"], "games": row["games_played"], "wins": row["wins"]}
+            for row in _request(f"/heroes/{hero_id}/matchups")]
+
+
+def _load_builds(hero_id: int) -> dict:
+    sql = urllib.parse.quote(builds.query(hero_id, time.time()))
+    rows = _request(f"/explorer?sql={sql}")["rows"]
+    return builds.build(rows, items(), db.player_nicknames(sorted({r["account_id"] for r in rows if r["account_id"]})))
+
+
 # ---------------------------------------------------------------- пошук і адреси
 
 def search_entries() -> list[dict]:
@@ -466,6 +488,39 @@ def hero(key: str):
     details = _cached(f"hero-{base['id']}", lambda: _load_hero(base["id"]))
     return {**base, "attribute_name": ATTRIBUTES.get(base["attribute"]),
             "pro_games": round(sum(h["pro"]["pick"] for h in data) / 10), **details}
+
+
+def _optional(name: str, load: Callable[[], dict | list]) -> dict | list | None:
+    """Те саме, що _cached, але без джерела сторінка лишиться без одного розділу, а не без усіх."""
+    try:
+        return _cached(name, load)
+    except HTTPException:
+        return None
+
+
+@router.get("/heroes/{key}/play", summary="Герой у матчах: вінрейт за рангами, суперники, збірки предметів")
+def hero_play(key: str):
+    known = {h["id"]: h for h in heroes()}
+    base = next((h for h in known.values() if h["key"] == key), None)
+    if base is None:
+        raise HTTPException(status_code=404, detail="Такого героя немає")
+    hero_id = base["id"]
+    with ThreadPoolExecutor(3) as pool:
+        ranks, matchups, build = pool.map(lambda job: _optional(*job), (
+            ("ranks", _load_ranks),
+            (f"matchups-{hero_id}", lambda: _load_matchups(hero_id)),
+            (f"builds-{hero_id}", lambda: _load_builds(hero_id)),
+        ))
+    against, enough = [], 0
+    for enough in MATCHUP_GAMES:
+        against = [{**{k: known[m["id"]][k] for k in ("key", "name", "img")}, "games": m["games"], "wins": m["wins"]}
+                   for m in matchups or [] if m["id"] in known and m["games"] >= enough]
+        if len(against) >= 12:
+            break
+    against.sort(key=lambda m: -m["wins"] / m["games"])
+    half = min(6, len(against) // 2)
+    return {"ranks": (ranks or {}).get(str(hero_id)), "min_games": enough,
+            "strong": against[:half], "weak": against[::-1][:half], "builds": build}
 
 
 def _recipe_cost(item: dict, parts: list[dict]) -> int:
