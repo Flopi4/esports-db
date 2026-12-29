@@ -701,7 +701,7 @@ async function setupMyMatches() {
             summary.innerHTML = data.total ? `Знайдено <b>${number(data.total)}</b> ${plural(data.total, "матч", "матчі", "матчів")}`
                 + ` · вінрейт <b>${percent(data.wins, data.wins + data.losses)}</b>`
                 + ` (<span class="win">${number(data.wins)}</span> – <span class="loss">${number(data.losses)}</span>)`
-                + ` · у середньому <b>${a.kills} / ${a.deaths} / ${a.assists}</b>` : "";
+                + ` · у середньому <b>${[a.kills, a.deaths, a.assists].map(v => v.toFixed(1)).join(" / ")}</b>` : "";
             list.innerHTML = data.total ? myMatchesHtml(matches)
                 + (matches.length < data.total ? '<div class="more"><button class="btn ghost" type="button">Показати ще</button></div>' : "")
                 : messageHtml("За цими умовами матчів немає.");

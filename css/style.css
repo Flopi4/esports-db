@@ -313,7 +313,8 @@ a.row:hover { background: var(--hover); color: inherit; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .filters input { flex: 1; min-width: 180px; max-width: 320px; }
-.filters select { width: auto; }
+.filters select { width: auto; min-width: 160px; }
+#heroSort { min-width: 235px; }
 
 /* Фільтри матчів */
 .match-filters {
@@ -487,6 +488,48 @@ input, textarea, select {
 input::placeholder, textarea::placeholder { color: var(--text-gray); }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); outline: none; }
 textarea { resize: vertical; }
+
+/* Випадні списки. Браузери без appearance: base-select показують власний темний список */
+option { background: var(--surface); color: var(--text); }
+select { cursor: pointer; }
+select:disabled { cursor: default; }
+@supports (appearance: base-select) {
+    select, ::picker(select) { appearance: base-select; }
+    select { display: flex; align-items: center; gap: 8px; min-height: 0; overflow: hidden; white-space: nowrap; }
+    select:hover:enabled { background: var(--surface-2); }
+    select:open { border-color: var(--accent); }
+    select::picker-icon {
+        content: "";
+        flex: none;
+        width: 7px;
+        height: 7px;
+        margin: -4px 3px 0 auto;
+        border: solid var(--text-gray);
+        border-width: 0 2px 2px 0;
+        rotate: 45deg;
+        transition: rotate 0.15s, margin 0.15s;
+    }
+    select:open::picker-icon { rotate: 225deg; margin-top: 4px; }
+    ::picker(select) {
+        min-width: anchor-size(width);
+        max-height: min(360px, 60vh);
+        margin: 4px 0;
+        padding: 4px;
+        overflow-y: auto;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+        color: var(--text);
+        scrollbar-width: thin;
+        scrollbar-color: var(--line) transparent;
+    }
+    option { display: block; min-height: 0; padding: 7px 10px; border-radius: 4px; background: none; cursor: pointer; white-space: nowrap; }
+    option::checkmark { display: none; }
+    option:hover, option:focus { background: var(--surface-2); outline: none; }
+    option:checked { background: rgba(var(--accent-rgb), 0.16); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+    option:checked:is(:hover, :focus) { background: rgba(var(--accent-rgb), 0.28); }
+}
 
 [hidden] { display: none !important; }
 #responseText:not(:empty) { margin-top: 12px; }
@@ -777,6 +820,16 @@ a.result.L:hover { color: var(--loss); }
 .attribute.agi { --dot: #5fd38d; }
 .attribute.int { --dot: #5aa9e8; }
 .attribute.all { --dot: #e8b65a; }
+
+.hero-table .team, .hero-table .team > * { overflow-wrap: normal; }
+@media (max-width: 640px) {
+    .hero-table th { white-space: normal; vertical-align: bottom; overflow-wrap: normal; }
+    .hero-table th, .hero-table td { padding: 8px 5px; }
+    .hero-table .hero { width: 36px; height: 20px; }
+}
+@media (max-width: 365px) {
+    .hero-table .hero { display: none; }
+}
 
 .wiki-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
 .wiki-layout .stack { min-width: 0; }

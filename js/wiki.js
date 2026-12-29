@@ -64,19 +64,21 @@ const HERO_SORTS = {
     public: h => h.public.pick ? h.public.win / h.public.pick : -1,
 };
 
-function heroTableHtml(heroes) {
+// byPublic: на телефоні вміщується один вінрейт, тоді показуємо той, за яким упорядковано
+function heroTableHtml(heroes, byPublic) {
+    const [pro, open] = byPublic ? [" opt", ""] : ["", " opt"];
     return `<table class="hero-table">
         <thead><tr>
-            <th>Герой</th><th class="num">Вибори</th><th class="num">Заборони</th><th class="num">Вінрейт у про</th>
-            <th class="num opt">Вінрейт у звичайних іграх</th>
+            <th>Герой</th><th class="num">Вибори</th><th class="num">Заборони</th><th class="num${pro}">Вінрейт у про</th>
+            <th class="num${open}">Вінрейт у звичайних іграх</th>
         </tr></thead>
         <tbody>${heroes.map(h => `
             <tr>
                 <td>${heroHtml(h)}</td>
                 <td class="num">${h.pro.pick}</td>
                 <td class="num">${h.pro.ban}</td>
-                <td class="num${h.pro.pick < MIN_PRO_PICKS ? " muted" : ""}">${percent(h.pro.win, h.pro.pick)}</td>
-                <td class="num opt">${percent(h.public.win, h.public.pick)}</td>
+                <td class="num${pro}${h.pro.pick < MIN_PRO_PICKS ? " muted" : ""}">${percent(h.pro.win, h.pro.pick)}</td>
+                <td class="num${open}">${percent(h.public.win, h.public.pick)}</td>
             </tr>`).join("")}
         </tbody></table>`;
 }
@@ -99,7 +101,7 @@ async function heroesHtml() {
         const value = HERO_SORTS[sort.value];
         if (value) {
             found.sort((a, b) => value(b) - value(a) || a.name.localeCompare(b.name));
-            return panelHtml("Статистика героїв", heroTableHtml(found), `останні ігри профі: ${number(games)}`);
+            return panelHtml("Статистика героїв", heroTableHtml(found, sort.value === "public"), `останні ігри профі: ${number(games)}`);
         }
         return Object.entries(attributes).map(([key, title]) => {
             const group = found.filter(h => h.attribute === key);
