@@ -693,119 +693,133 @@ async function setupMyPositions() {
 
 const setupProfile = () => { setupMyMatches(); setupMyPositions(); };
 
+const filterHtml = (name, label, options) => `
+    <div class="drop"><select name="${name}" aria-label="${label}" disabled hidden>${options.map(([value, text]) =>
+        `<option value="${value}">${text}</option>`).join("")}</select></div>`;
+
 const myFiltersHtml = `
     <form class="my-filters" id="myFilters" aria-label="Фільтри моїх матчів">
-        <div class="field"><label for="heroInput">Герой</label>
-            <select name="hero" disabled hidden><option value="">Усі герої</option></select>
-            <input class="picker" id="heroInput" type="text" placeholder="Усі герої" autocomplete="off" spellcheck="false" disabled
-                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="heroOptions">
-            <div class="suggestions-box" id="heroOptions" role="listbox" aria-label="Герої"></div></div>
-        <div class="field"><label for="result">Результат</label>
-            <select id="result" name="result" disabled>
-                <option value="">Будь-який</option><option value="win">Перемога</option><option value="loss">Поразка</option>
-            </select></div>
-        <div class="field"><label for="mode">Режим</label>
-            <select id="mode" name="mode" disabled><option value="">Усі режими</option></select></div>
-        <div class="field"><label for="days">Період</label>
-            <select id="days" name="days" disabled>
-                <option value="">Увесь час</option><option value="7">Останні 7 днів</option>
-                <option value="30">Останні 30 днів</option><option value="365">Останній рік</option>
-                <option value="custom">Свої дати</option>
-            </select></div>
-        <div class="field my-dates" hidden><label for="from">Від</label><input type="date" id="from" name="from"></div>
-        <div class="field my-dates" hidden><label for="to">До</label><input type="date" id="to" name="to"></div>
-        <div class="field"><button class="btn ghost" type="reset" disabled>Скинути</button></div>
+        <label class="switch"><input type="checkbox" name="noturbo" disabled><i></i><span>Без Turbo</span></label>
+        ${filterHtml("days", "Період", [["", "Увесь час"], ["7", "7 днів"], ["30", "1 місяць"], ["90", "3 місяці"],
+            ["180", "6 місяців"], ["365", "12 місяців"], ["custom", "Свої дати"]])}
+        ${filterHtml("hero", "Герой", [["", "Усі герої"]])}
+        ${filterHtml("position", "Позиція", [["", "Усі позиції"]])}
+        ${filterHtml("mode", "Режим", [["", "Усі режими"]])}
+        ${filterHtml("result", "Результат", [["", "Усі результати"], ["win", "Перемоги"], ["loss", "Поразки"]])}
+        <div class="my-dates" hidden><label>Від <input type="date" name="from"></label><label>До <input type="date" name="to"></label></div>
     </form>
-    <p class="my-summary muted" id="mySummary" aria-live="polite">Завантажую всю історію матчів...</p>`;
+    <div class="my-summary"><p class="muted" id="mySummary" aria-live="polite">Завантажую всю історію матчів...</p>
+        <button class="drop-reset" type="reset" form="myFilters" hidden>Скинути фільтри</button></div>`;
 
-// Список героїв, у якому можна писати. Вибране зберігає прихований select, тож решта фільтрів працює з ним, як зі звичайним.
-// Повертає функцію, що показує в полі поточний вибір
-function setupHeroPicker(select, input, box, heroes) {
+// Кнопка з віконцем замість звичайного списку. Вибране зберігає прихований select.
+// search: підказка для поля пошуку у віконці. Повертає функцію, що оновлює напис на кнопці
+function setupDropdown(select, search = "") {
+    const label = select.getAttribute("aria-label");
+    const id = `drop-${select.name}`;
+    select.insertAdjacentHTML("afterend", `
+        <button class="drop-button" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}"><span></span><i></i></button>
+        <div class="drop-box" hidden>
+            ${search ? `<input type="text" placeholder="${search}" aria-label="${search}" autocomplete="off" spellcheck="false"
+                role="combobox" aria-expanded="true" aria-controls="${id}">` : ""}
+            <div class="drop-list" id="${id}" role="listbox" aria-label="${label}" tabindex="-1"></div>
+        </div>`);
+    const root = select.parentElement;
+    const button = root.querySelector(".drop-button");
+    const box = root.querySelector(".drop-box");
+    const list = root.querySelector(".drop-list");
+    const input = root.querySelector(".drop-box input");
+    const target = input || list; // тут фокус, поки віконце відкрите
     const simple = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); // «antimage» знаходить Anti-Mage
-    const options = heroes.map(h => {
-        const words = h.name.split(/[\s-]+/);
-        return { ...h, words: words.map((_, i) => simple(words.slice(i).join(""))), initials: simple(words.map(w => w[0]).join("")) };
-    });
     let active = -1;
 
-    // Спершу точні скорочення (pa, qop) і назви, що починаються із запиту, далі слова всередині назви, неповні скорочення і збіг будь-де
-    const rank = (hero, query) => hero.words.length > 1 && hero.initials === query ? 0 : hero.words[0].startsWith(query) ? 0.5 : hero.words.some(w => w.startsWith(query)) ? 1
-        : hero.initials.startsWith(query) ? 2 : hero.words[0].includes(query) ? 3 : -1;
-    const items = () => box.querySelectorAll(".suggestion");
-    const chosen = () => heroes.find(h => h.key === select.value)?.name ?? "";
-    const show = () => { input.value = chosen(); };
+    // Точні скорочення (pa, qop), далі початок назви, слова всередині, неповні скорочення і збіг будь-де
+    const rank = (name, query) => {
+        const words = name.split(/[\s-]+/);
+        const initials = simple(words.map(w => w[0]).join(""));
+        const tails = words.map((_, i) => simple(words.slice(i).join("")));
+        return [words.length > 1 && initials === query, tails[0].startsWith(query), tails.some(t => t.startsWith(query)),
+            initials.startsWith(query), tails[0].includes(query)].indexOf(true);
+    };
+    const items = () => list.querySelectorAll(".drop-item");
 
+    const show = () => {
+        const text = select.selectedOptions[0]?.textContent ?? "";
+        button.querySelector("span").textContent = text;
+        button.setAttribute("aria-label", `${label}: ${text}`);
+        button.classList.toggle("used", select.value !== "");
+    };
     const setActive = (index) => {
         active = index;
         items().forEach((item, i) => {
             item.classList.toggle("active", i === index);
             if (i === index) item.scrollIntoView({ block: "nearest" });
         });
-        if (index >= 0) input.setAttribute("aria-activedescendant", `heroOption-${index}`);
-        else input.removeAttribute("aria-activedescendant");
+        if (index >= 0) target.setAttribute("aria-activedescendant", `${id}-${index}`);
+        else target.removeAttribute("aria-activedescendant");
     };
-    const close = () => {
-        box.classList.remove("open");
-        input.setAttribute("aria-expanded", "false");
-        setActive(-1);
-    };
-    const open = (text) => {
+    const render = (text = "") => {
         const query = simple(text);
-        const found = query ? options.map(hero => ({ hero, order: rank(hero, query) })).filter(o => o.order >= 0)
-            .sort((a, b) => a.order - b.order).map(o => o.hero) : [{ key: "", name: "Усі герої" }, ...options];
-        box.innerHTML = found.map((h, i) => `
-            <div class="suggestion" id="heroOption-${i}" role="option" aria-selected="${h.key === select.value}" data-key="${escapeHtml(h.key)}">
-                ${h.img ? `<img class="hero" src="${escapeHtml(h.img)}" alt="" loading="lazy">` : ""}
-                <span class="suggestion-name">${markMatch(h.name, text.trim())}</span>
-                ${h.key ? `<span class="suggestion-note">${number(h.games)}</span>` : ""}
-            </div>`).join("") || '<div class="suggestion-empty">Такого героя у ваших матчах немає.</div>';
-        box.classList.add("open");
-        input.setAttribute("aria-expanded", "true");
-        box.scrollTop = 0;
-        setActive(query ? (found.length ? 0 : -1) : found.findIndex(h => h.key === select.value));
+        let found = [...select.options];
+        if (query) found = found.filter(o => o.value).map(o => [rank(o.textContent, query), o]).filter(([order]) => order >= 0)
+            .sort((a, b) => a[0] - b[0]).map(([, option]) => option);
+        list.innerHTML = found.map((o, i) => `
+            <div class="drop-item" id="${id}-${i}" role="option" aria-selected="${o.selected}" data-value="${escapeHtml(o.value)}">
+                ${o.dataset.img ? `<img class="hero" src="${escapeHtml(o.dataset.img)}" alt="" loading="lazy">` : ""}
+                <span>${markMatch(o.textContent, text.trim())}</span>
+                ${o.dataset.games ? `<small>${number(Number(o.dataset.games))}</small>` : ""}
+            </div>`).join("") || '<p class="drop-empty">Нічого не знайдено.</p>';
+        list.scrollTop = 0;
+        setActive(query ? (found.length ? 0 : -1) : found.findIndex(o => o.selected));
+    };
+    const close = (focus = false) => {
+        if (box.hidden) return;
+        box.hidden = true;
+        button.setAttribute("aria-expanded", "false");
+        if (focus) button.focus();
+    };
+    const open = () => {
+        box.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        if (input) input.value = "";
+        render();
+        box.style.left = "0"; // біля правого краю екрана зсуваємо ліворуч
+        box.style.left = `${Math.min(0, document.documentElement.clientWidth - 12 - box.getBoundingClientRect().right)}px`;
+        target.focus({ preventScroll: true });
     };
     const choose = (item) => {
-        const changed = select.value !== item.dataset.key;
-        select.value = item.dataset.key;
-        show();
-        close();
+        const changed = select.value !== item.dataset.value;
+        select.value = item.dataset.value;
+        close(true);
         if (changed) select.dispatchEvent(new Event("change", { bubbles: true }));
     };
-    const start = () => {
-        if (box.classList.contains("open")) return;
-        input.select();
-        open("");
-    };
 
-    input.addEventListener("focus", start);
-    input.addEventListener("click", () => {
-        start();
-        if (input.value === chosen()) input.select(); // щоб нова назва одразу замінила стару
+    button.addEventListener("click", () => box.hidden ? open() : close());
+    button.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        open();
     });
-    input.addEventListener("input", () => open(input.value));
-    input.addEventListener("change", (e) => e.stopPropagation()); // саме набирання тексту фільтрів не змінює
-    input.addEventListener("blur", () => { close(); show(); });
-    input.addEventListener("keydown", (e) => {
+    input?.addEventListener("input", () => render(input.value));
+    input?.addEventListener("change", (e) => e.stopPropagation()); // саме набирання тексту фільтрів не змінює
+    box.addEventListener("keydown", (e) => {
         const count = items().length;
-        const isOpen = box.classList.contains("open");
-        if (e.key === "Enter") {
+        if (e.key === "Enter" || (e.key === " " && !input)) {
             e.preventDefault();
-            if (isOpen && items()[active]) choose(items()[active]);
-        } else if (e.key === "Escape") {
-            close();
-            show();
-        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            if (items()[active]) choose(items()[active]);
+        } else if (e.key === "Escape") close(true);
+        else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && count) {
             e.preventDefault();
-            if (!isOpen) start();
-            else if (count) setActive(e.key === "ArrowDown" ? (active + 1) % count : (active <= 0 ? count : active) - 1);
+            setActive(e.key === "ArrowDown" ? (active + 1) % count : (active <= 0 ? count : active) - 1);
         }
     });
-    box.addEventListener("mousedown", (e) => e.preventDefault()); // поле не втрачає фокус до вибору
-    box.addEventListener("click", (e) => {
-        const item = e.target.closest(".suggestion");
+    list.addEventListener("mousedown", (e) => { if (e.target.closest(".drop-item")) e.preventDefault(); }); // фокус лишається на місці
+    list.addEventListener("click", (e) => {
+        const item = e.target.closest(".drop-item");
         if (item) choose(item);
     });
-    input.disabled = false;
+    root.addEventListener("focusout", (e) => { if (!root.contains(e.relatedTarget)) close(); });
+    document.addEventListener("click", (e) => { if (!root.contains(e.target)) close(); });
+    show();
     return show;
 }
 
@@ -815,13 +829,16 @@ async function setupMyMatches() {
     if (!form) return;
     const list = document.getElementById("myMatches");
     const summary = document.getElementById("mySummary");
-    const keys = ["hero", "result", "mode", "days", "from", "to"];
+    const lists = ["days", "hero", "position", "mode", "result"];
+    const keys = [...lists, "noturbo", "from", "to"];
     const fields = form.elements;
-    const reset = form.querySelector("[type=reset]");
+    const reset = document.querySelector(".drop-reset");
     const saved = new URLSearchParams(window.location.search);
     let matches = [];
     let request = 0; // відповіді на застарілі запити пропускаємо
-    let showHero = () => {};
+    const showAll = lists.map(key => setupDropdown(form.elements[key], key === "hero" ? "Пошук героя" : ""));
+    for (const button of form.querySelectorAll(".drop-button")) button.disabled = true; // до завантаження історії
+    const valueOf = (key) => fields[key].type === "checkbox" ? (fields[key].checked ? "1" : "") : fields[key].value;
 
     const dayStart = (iso, plusDays = 0) => {
         const [year, month, day] = iso.split("-").map(Number);
@@ -829,7 +846,8 @@ async function setupMyMatches() {
     };
     const apiQuery = () => {
         const query = new URLSearchParams({ offset: matches.length });
-        for (const key of ["hero", "result", "mode"]) if (fields[key].value) query.set(key, fields[key].value);
+        for (const key of ["hero", "position", "mode", "result"]) if (valueOf(key)) query.set(key, valueOf(key));
+        if (valueOf("noturbo")) query.set("turbo", "false");
         const days = fields.days.value;
         if (days === "custom") {
             if (fields.from.value) query.set("since", dayStart(fields.from.value));
@@ -863,20 +881,27 @@ async function setupMyMatches() {
     };
 
     const showState = () => {
-        showHero();
-        for (const box of form.querySelectorAll(".my-dates")) box.hidden = fields.days.value !== "custom";
-        reset.disabled = !keys.some(key => fields[key].value);
+        for (const show of showAll) show();
+        form.querySelector(".my-dates").hidden = fields.days.value !== "custom";
+        reset.hidden = !keys.some(valueOf);
     };
     const apply = () => {
         showState();
-        const used = keys.filter(key => fields[key].value && (!["from", "to"].includes(key) || fields.days.value === "custom"));
-        const query = new URLSearchParams(used.map(key => [key, fields[key].value]));
+        const used = keys.filter(key => valueOf(key) && (!["from", "to"].includes(key) || fields.days.value === "custom"));
+        const query = new URLSearchParams(used.map(key => [key, valueOf(key)]));
         window.history.replaceState(null, "", query.size ? `?${query}` : window.location.pathname);
         return load();
     };
 
     form.addEventListener("submit", (e) => e.preventDefault());
-    form.addEventListener("change", apply);
+    form.addEventListener("change", (e) => {
+        // «Без Turbo» і режим Turbo виключають одне одного, лишаємо те, що вибрали останнім
+        if (fields.noturbo.checked && fields.mode.value === "Turbo") {
+            if (e.target === fields.mode) fields.noturbo.checked = false;
+            else fields.mode.value = "";
+        }
+        apply();
+    });
     form.addEventListener("reset", () => setTimeout(apply)); // поля очищуються після цієї події
     list.addEventListener("click", (e) => {
         if (!e.target.closest(".more button")) return;
@@ -892,18 +917,20 @@ async function setupMyMatches() {
         list.innerHTML = NO_MATCHES_HTML;
         return;
     }
-    fields.hero.insertAdjacentHTML("beforeend", data.heroes.map(h =>
-        `<option value="${escapeHtml(h.key)}">${escapeHtml(h.name)} (${h.games})</option>`).join(""));
-    fields.mode.insertAdjacentHTML("beforeend", data.modes.map(m =>
-        `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)} (${m.games})</option>`).join(""));
-    for (const key of ["hero", "result", "mode", "days"]) fields[key].disabled = false;
+    const addOptions = (key, options) => fields[key].insertAdjacentHTML("beforeend", options.map(o =>
+        `<option value="${escapeHtml(String(o.key ?? o.name))}" data-games="${o.games}" data-img="${escapeHtml(o.img || "")}">${escapeHtml(o.name)}</option>`).join(""));
+    addOptions("hero", data.heroes);
+    addOptions("position", data.positions.filter(p => p.games));
+    addOptions("mode", data.modes);
+    form.querySelector(".switch").hidden = !data.modes.some(m => m.name === "Turbo");
+    for (const field of form.querySelectorAll(":disabled")) field.disabled = false;
     for (const key of keys) {
+        if (fields[key].type === "checkbox") { fields[key].checked = saved.has(key); continue; }
         fields[key].value = saved.get(key) ?? "";
         if (fields[key].selectedIndex === -1) fields[key].value = ""; // у посиланні невідоме значення
     }
-    showHero = setupHeroPicker(fields.hero, fields.heroInput, document.getElementById("heroOptions"), data.heroes);
     showState();
-    if (!reset.disabled) apply();
+    if (!reset.hidden) apply();
 }
 
 async function profilePageHtml() {

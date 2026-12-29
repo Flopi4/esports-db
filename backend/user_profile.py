@@ -223,6 +223,8 @@ def my_stats(user: dict = Depends(auth.require_user)):
 def my_matches(
     hero: str | None = Query(None, max_length=50, description="Ключ героя, наприклад axe"),
     mode: str | None = Query(None, max_length=30, description="Назва режиму, наприклад Turbo"),
+    turbo: bool = Query(True, description="false: без матчів Turbo"),
+    position: int | None = Query(None, ge=1, le=5, description="Позиція від 1 до 5"),
     result: Literal["win", "loss"] | None = None,
     since: int | None = Query(None, description="Не раніше, секунди від 1970 року"),
     until: int | None = Query(None, description="Раніше ніж, секунди від 1970 року"),
@@ -235,11 +237,14 @@ def my_matches(
         m for m in history
         if (hero is None or m["hero"].get("key") == hero)
         and (mode is None or m["mode"] == mode)
+        and (turbo or m["mode"] != "Turbo")
+        and (position is None or m["position"] == position)
         and (result is None or m["won"] is (result == "win"))
         and (since is None or m["started_at"] >= since)
         and (until is None or m["started_at"] < until)
     ]
     heroes = Counter((m["hero"]["name"], m["hero"]["key"], m["hero"]["img"]) for m in history if m["hero"].get("key"))
+    played = Counter(m["position"] for m in history)
     return {
         "total": len(found),
         "wins": sum(m["won"] is True for m in found),
@@ -251,6 +256,7 @@ def my_matches(
         "heroes": [{"key": key, "name": name, "img": img, "games": games}
                    for (name, key, img), games in sorted(heroes.items())],
         "modes": [{"name": name, "games": games} for name, games in Counter(m["mode"] for m in history).most_common()],
+        "positions": [{"key": key, "name": name, "games": played[key]} for key, name in positions.NAMES.items()],
     }
 
 
