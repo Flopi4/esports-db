@@ -691,8 +691,6 @@ async function setupMyPositions() {
             Решта: OpenDota не знає лінії або режим незвичайний, як-от Turbo.</p>`;
 }
 
-const setupProfile = () => { setupMyMatches(); setupMyPositions(); };
-
 const filterHtml = (name, label, options) => `
     <div class="drop"><select name="${name}" aria-label="${label}" disabled hidden>${options.map(([value, text]) =>
         `<option value="${value}">${text}</option>`).join("")}</select></div>`;
@@ -935,18 +933,12 @@ async function setupMyMatches() {
 
 async function profilePageHtml() {
     const failed = new URLSearchParams(window.location.search).get("login") === "failed";
-    let user = await apiGet("/me");
+    const user = await apiGet("/me");
+    myProfile = null;
     if (!user) return loginHtml(failed);
 
-    // Улюблені беремо з нашої бази, тож вони працюють, навіть коли OpenDota недоступна
-    const [stats, favorites] = await Promise.all([
-        apiGet("/me/stats").catch(error => { console.error(error); return null; }),
-        apiGet("/me/favorites"),
-    ]);
-    if (stats?.name) {
-        user = { ...user, name: stats.name, avatar_url: stats.avatar_url };
-        showUserLink(user);
-    }
+    // Улюблені беремо з нашої бази, тож сторінка відкривається одразу. Статистику довантажує loadMyStats
+    myProfile = { user, favorites: await apiGet("/me/favorites") };
 
     document.getElementById("profilePage").onclick = async (e) => {
         if (e.target.id === "logout") {
@@ -958,13 +950,50 @@ async function profilePageHtml() {
             e.target.textContent = "Оновлюю...";
             try {
                 await apiSend("POST", "/me/refresh");
-                fillPage("profilePage", profilePageHtml).then(setupProfile);
+                loadMyStats();
             } catch (error) {
                 e.target.textContent = error.message === "API 429" ? "Щойно оновлено" : "Не вдалося оновити";
             }
         }
     };
+    return myProfileHtml();
+}
 
+let myProfile = null;
+let statsRun = 0;       // після «Оновити» попереднє завантаження вже не потрібне
+const STATS_ATTEMPTS = 5;
+const STATS_RETRY = 35; // секунд між спробами, коли OpenDota не відповідає
+
+// Спершу збережена копія, потім свіжі дані. Якщо немає ні того, ні іншого, пробуємо ще кілька разів
+async function loadMyStats(attempt = 0, run = ++statsRun) {
+    const get = (path) => apiGet(path).catch(error => { console.error(error); return null; });
+    const show = (stats) => {
+        if (run !== statsRun || !myProfile) return false;
+        if (stats?.name && stats.fresh) {
+            myProfile.user = { ...myProfile.user, name: stats.name, avatar_url: stats.avatar_url };
+            showUserLink(myProfile.user);
+        }
+        document.getElementById("profilePage").innerHTML = myProfileHtml(stats, attempt);
+        setupMyMatches();
+        setupMyPositions();
+        return true;
+    };
+    const stats = await get("/me/stats");
+    if (!show(stats)) return;
+    if (!stats) {
+        if (attempt < STATS_ATTEMPTS) setTimeout(() => run === statsRun && loadMyStats(attempt + 1, run), STATS_RETRY * 1000);
+        return;
+    }
+    if (stats.fresh) return;
+    const newer = await get("/me/stats?wait=true");
+    if (newer?.fresh) { show(newer); return; }
+    const note = document.getElementById("myLoaded");
+    if (note && run === statsRun) note.textContent = `OpenDota не відповідає, дані: ${timeAgo(stats.loaded_at)}`;
+}
+
+// stats: undefined, поки завантажуються, null, якщо не вдалося
+function myProfileHtml(stats, attempt = 0) {
+    const { user, favorites } = myProfile;
     const name = user.name || `Гравець ${user.account_id}`;
     const head = `
         <div class="profile">
@@ -980,8 +1009,10 @@ async function profilePageHtml() {
         </div>`;
     const side = favoritesHtml(favorites);
     if (!stats) {
-        return `${head}<div class="layout"><div>${panelHtml("Статистика",
-            '<p class="message error">OpenDota зараз не відповідає. Спробуйте за кілька хвилин.</p>')}</div><div class="stack">${side}</div></div>`;
+        const text = stats === undefined ? '<p class="message">Завантажую статистику з OpenDota...</p>'
+            : `<p class="message error">OpenDota, звідки сайт бере статистику, зараз не відповідає. ${attempt < STATS_ATTEMPTS
+                ? "Сторінка сама спробує ще раз за пів хвилини." : "Спробуйте за кілька хвилин."}</p>`;
+        return `${head}<div class="layout"><div>${panelHtml("Статистика", text)}</div><div class="stack">${side}</div></div>`;
     }
 
     const total = stats.wins + stats.losses;
@@ -1002,7 +1033,7 @@ async function profilePageHtml() {
             <div class="stack">
                 ${panelHtml("Мої матчі", total || stats.matches.length
                     ? `${myFiltersHtml}<div id="myMatches">${myMatchesHtml(stats.matches)}</div>` : NO_MATCHES_HTML,
-                    `<span class="muted">OpenDota, ${escapeHtml(timeAgo(stats.loaded_at))}</span>`)}
+                    `<span class="muted" id="myLoaded">OpenDota, ${escapeHtml(timeAgo(stats.loaded_at))}${stats.fresh ? "" : ", оновлюю..."}</span>`)}
                 ${stats.heroes.length ? panelHtml("Найчастіші герої", myHeroesHtml(stats.heroes)) : ""}
             </div>
             <div class="stack">
@@ -1389,7 +1420,7 @@ document.addEventListener("DOMContentLoaded", () => {
     fillPage("teamPage", teamPageHtml);
     fillPage("playerPage", playerPageHtml);
     fillPage("matchPage", matchPageHtml).then(setupAdvantageChart);
-    fillPage("profilePage", profilePageHtml).then(setupProfile);
+    fillPage("profilePage", profilePageHtml).then(() => { if (myProfile) loadMyStats(); });
 });
 
 // ============================================================

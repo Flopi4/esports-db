@@ -1,7 +1,8 @@
 """Профіль користувача: особиста статистика з OpenDota та улюблені команди.
 
-Статистику в базі не зберігаємо, лише тримаємо в пам'яті CACHE_TIME секунд,
-щоб оновлення сторінки не витрачало ліміт OpenDota (60 запитів на хвилину).
+З OpenDota беремо лише ранг і повну історію матчів, решту рахуємо самі. Завантажене тримаємо в пам'яті
+CACHE_TIME секунд, а останню вдалу копію зберігаємо в базі: сторінка відкривається з неї одразу
+і працює, навіть коли OpenDota не відповідає.
 """
 import json
 import logging
@@ -24,22 +25,16 @@ API = "https://api.opendota.com/api"
 IMAGES = "https://cdn.cloudflare.steamstatic.com"
 STEAM_ID_BASE = 76561197960265728   # Steam ID = це число + ID гравця в Dota 2
 CACHE_TIME = 600
-HEROES_CACHE_TIME = 86400
+FAILED_FOR = 30                     # після відмови OpenDota стільки секунд її не чекаємо
 REFRESH_EVERY = 600
 TOP_HEROES = 10
-HISTORIES_KEPT = 10                 # історії скількох користувачів тримати в пам'яті
+PROFILES_KEPT = 10                  # дані скількох користувачів тримати в пам'яті
 
+RECENT_MATCHES = 20
+HISTORY_FIELDS = ("match_id", "player_slot", "radiant_win", "hero_id", "start_time", "duration", "game_mode", "kills",
+                  "deaths", "assists", "gold_per_min", "xp_per_min", "last_hits", "hero_damage", "lane_role")
 # significant=0: рахувати всі режими, інакше OpenDota пропускає Turbo
-PATHS = {
-    "player": "",
-    "wl": "/wl?significant=0",
-    "recent": "/recentMatches",
-    "heroes": "/heroes?significant=0",
-    "totals": "/totals?significant=0",
-}
-HISTORY = "/matches?significant=0&" + "&".join(f"project={field}" for field in (
-    "hero_id", "start_time", "duration", "game_mode", "kills", "deaths", "assists", "gold_per_min", "xp_per_min",
-    "last_hits", "hero_damage", "lane_role"))
+HISTORY = "/matches?significant=0&" + "&".join(f"project={field}" for field in HISTORY_FIELDS)
 GAME_MODES = {
     1: "All Pick", 2: "Captains Mode", 3: "Random Draft", 4: "Single Draft", 5: "All Random",
     12: "Least Played", 16: "Captains Draft", 18: "Ability Draft", 19: "Event", 20: "Deathmatch",
@@ -48,16 +43,15 @@ GAME_MODES = {
 # Режими зі звичайними лініями 5 на 5. У Turbo та подіях інший фарм, у середнє за позиціями вони не входять
 POSITION_MODES = {1, 2, 3, 4, 5, 12, 16, 22}
 RANKS = ["Herald", "Guardian", "Crusader", "Archon", "Legend", "Ancient", "Divine", "Immortal"]
+SOURCE_ERRORS = (OSError, ValueError, KeyError, TypeError)
 AVERAGES = ["kills", "deaths", "assists", "gold_per_min", "xp_per_min", "last_hits", "hero_damage", "duration"]
 
 router = APIRouter(prefix="/api/me", tags=["Профіль"])
 
-_cache: dict[int, tuple[float, dict]] = {}
-_heroes: tuple[float, dict] = (0, {})
+_profiles: dict[int, dict] = {}
+_failed: dict[int, float] = {}      # коли OpenDota востаннє не відповіла
 _refreshed: dict[int, float] = {}
 _locks: dict[int, threading.Lock] = defaultdict(threading.Lock)  # окремий замок на гравця
-_histories: dict[int, tuple[float, list[dict]]] = {}
-_history_locks: dict[int, threading.Lock] = defaultdict(threading.Lock)
 
 
 def _request(path: str, method: str = "GET"):
@@ -69,16 +63,11 @@ def _request(path: str, method: str = "GET"):
 
 
 def _hero_list() -> dict[int, dict]:
-    global _heroes
-    loaded_at, heroes = _heroes
-    if time.time() - loaded_at > HEROES_CACHE_TIME:
-        heroes = {
-            h["id"]: {"key": h["name"].removeprefix("npc_dota_hero_"), "name": h["localized_name"],
-                      "img": IMAGES + h["img"].rstrip("?")}
-            for h in _request("/heroStats")
-        }
-        _heroes = (time.time(), heroes)
-    return heroes
+    import wiki     # тут, бо wiki сам бере _request із цього файлу
+    try:
+        return {h["id"]: {key: h[key] for key in ("key", "name", "img")} for h in wiki.heroes()}
+    except HTTPException as error:
+        raise OSError(error.detail) from None
 
 
 def _rank(tier: int | None, leaderboard: int | None) -> str | None:
@@ -116,7 +105,7 @@ def _averages(matches: list[dict]) -> dict:
     return found
 
 
-def _top_heroes(matches: list[dict], count: int = 3) -> list[dict]:
+def _top_heroes(matches: list[dict], count: int | None = 3) -> list[dict]:
     """Найчастіші герої в цих матчах."""
     by_hero = defaultdict(list)
     for m in matches:
@@ -127,71 +116,99 @@ def _top_heroes(matches: list[dict], count: int = 3) -> list[dict]:
              "losses": sum(m["won"] is False for m in games)} for games in top]
 
 
+def _with_matches(data: dict) -> dict:
+    """Розгортає збережені рядки історії в матчі від нових до старих."""
+    heroes = _hero_list()
+    rows = (dict(zip(HISTORY_FIELDS, row)) for row in data["rows"])
+    # hero_id 0: гру скасовано ще до вибору героя
+    matches = sorted((_match(m, heroes) for m in rows if m["hero_id"]), key=lambda m: m["started_at"], reverse=True)
+    return {**{key: data[key] for key in ("loaded_at", "name", "avatar_url", "rank")}, "matches": matches}
+
+
 def _load(account_id: int) -> dict:
-    with ThreadPoolExecutor(max_workers=len(PATHS)) as pool:
-        jobs = {key: pool.submit(_request, f"/players/{account_id}{path}") for key, path in PATHS.items()}
-        heroes = _hero_list()
-        data = {key: job.result() for key, job in jobs.items()}
-
-    player = data["player"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        player = pool.submit(_request, f"/players/{account_id}")
+        history = pool.submit(_request, f"/players/{account_id}{HISTORY}")
+        player, history = player.result(), history.result()
     profile = player.get("profile") or {}
-    totals = {t["field"]: t["sum"] / t["n"] for t in data["totals"] if t["n"]}
-    tier = player.get("rank_tier")
-    played = sorted((h for h in data["heroes"] if h["games"]), key=lambda h: (-h["games"], -h["win"]))
-    return {
-        "name": profile.get("personaname"),
-        "avatar_url": profile.get("avatarfull"),
-        "rank": _rank(tier, player.get("leaderboard_rank")),
-        "wins": data["wl"]["win"],
-        "losses": data["wl"]["lose"],
-        # hero_id 0: гру скасовано ще до вибору героя
-        "matches": [_match(m, heroes) for m in data["recent"] if m["hero_id"]],
-        "heroes": [
-            {
-                **heroes.get(int(h["hero_id"]), {"name": "Невідомий герой", "img": None}),
-                "games": h["games"], "wins": h["win"], "last_played": h["last_played"],
-            }
-            for h in played[:TOP_HEROES]
-        ],
-        "heroes_played": len(played),
-        "averages": {key: round(totals[key], 1) for key in AVERAGES if key in totals},
+    data = {
+        "loaded_at": int(time.time()), "name": profile.get("personaname"), "avatar_url": profile.get("avatarfull"),
+        "rank": _rank(player.get("rank_tier"), player.get("leaderboard_rank")),
+        "rows": [[m.get(field) for field in HISTORY_FIELDS] for m in history],
     }
+    loaded = _with_matches(data)
+    try:
+        db.save_game_data(f"profile-{account_id}", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    except Exception as error:      # без запасної копії профіль однаково працює
+        log.warning("Профіль %d: не вдалося зберегти (%r)", account_id, error)
+    return loaded
 
 
-def player_stats(account_id: int) -> dict:
-    """Статистика з пам'яті або з OpenDota. Якщо OpenDota не відповідає, віддаємо попередню."""
+def _saved(account_id: int) -> dict | None:
+    """Остання вдала копія з пам'яті або з бази."""
+    if account_id not in _profiles:
+        saved = db.load_game_data(f"profile-{account_id}")
+        if saved is None:
+            return None
+        try:
+            _keep(account_id, _with_matches(json.loads(saved["data"])))
+        except SOURCE_ERRORS as error:
+            log.warning("Профіль %d: збережена копія не читається (%r)", account_id, error)
+            return None
+    return _profiles.get(account_id)
+
+
+def _keep(account_id: int, data: dict) -> None:
+    _profiles.pop(account_id, None)     # щойно завантажений стає останнім у черзі
+    _profiles[account_id] = data
+    for old in list(_profiles)[:-PROFILES_KEPT]:
+        _profiles.pop(old, None)
+
+
+def _is_fresh(data: dict) -> bool:
+    return not data.get("stale") and time.time() - data["loaded_at"] <= CACHE_TIME
+
+
+def player_profile(account_id: int, wait: bool = False) -> dict:
+    """Ім'я, ранг і всі матчі гравця. Застаріла копія повертається одразу,
+    а з wait=True чекаємо на OpenDota й віддаємо копію, лише якщо та не відповіла."""
+    data = _profiles.get(account_id)
+    if data and (not wait or _is_fresh(data)):
+        return data
     with _locks[account_id]:
-        loaded_at, stats = _cache.get(account_id, (0, None))
-        if stats is None or time.time() - loaded_at > CACHE_TIME:
+        data = _saved(account_id)
+        if data and (not wait or _is_fresh(data)):
+            return data
+        if time.time() - _failed.get(account_id, 0) > FAILED_FOR:
             try:
-                stats = _load(account_id)
-                loaded_at = time.time()
-                _cache[account_id] = (loaded_at, stats)
-            except (OSError, ValueError, KeyError, TypeError) as error:
+                _keep(account_id, _load(account_id))
+                _failed.pop(account_id, None)
+                return _profiles[account_id]
+            except SOURCE_ERRORS as error:
                 log.warning("Профіль %d: OpenDota не відповіла (%r)", account_id, error)
-                if stats is None:
-                    raise HTTPException(status_code=502, detail="OpenDota зараз не відповідає")
-        return {**stats, "loaded_at": int(loaded_at)}
+                _failed[account_id] = time.time()
+        if data is None:
+            raise HTTPException(status_code=502, detail="OpenDota зараз не відповідає")
+        return data
 
 
 def match_history(account_id: int) -> list[dict]:
-    """Усі матчі гравця від нових до старих: з пам'яті або з OpenDota."""
-    with _history_locks[account_id]:
-        loaded_at, matches = _histories.get(account_id, (0, None))
-        if matches is None or time.time() - loaded_at > CACHE_TIME:
-            try:
-                heroes = _hero_list()
-                matches = [_match(m, heroes) for m in _request(f"/players/{account_id}{HISTORY}") if m["hero_id"]]
-                matches.sort(key=lambda m: m["started_at"], reverse=True)
-                _histories.pop(account_id, None)  # щойно завантажена стає останньою в черзі
-                _histories[account_id] = (time.time(), matches)
-                for old in list(_histories)[:-HISTORIES_KEPT]:
-                    _histories.pop(old, None)
-            except (OSError, ValueError, KeyError, TypeError) as error:
-                log.warning("Матчі %d: OpenDota не відповіла (%r)", account_id, error)
-                if matches is None:
-                    raise HTTPException(status_code=502, detail="OpenDota зараз не відповідає")
-        return matches
+    return player_profile(account_id)["matches"]
+
+
+def _statistics(data: dict) -> dict:
+    matches = data["matches"]
+    heroes = _top_heroes(matches, count=None)
+    return {
+        **{key: data[key] for key in ("name", "avatar_url", "rank", "loaded_at")},
+        "fresh": _is_fresh(data),
+        "wins": sum(m["won"] is True for m in matches),
+        "losses": sum(m["won"] is False for m in matches),
+        "matches": matches[:RECENT_MATCHES],
+        "heroes": heroes[:TOP_HEROES],
+        "heroes_played": len(heroes),
+        "averages": _averages(matches),
+    }
 
 
 def _account_id(user: dict) -> int:
@@ -212,9 +229,12 @@ def me(user: dict | None = Depends(auth.current_user)):
 
 
 @router.get("/stats", summary="Моя статистика з OpenDota")
-def my_stats(user: dict = Depends(auth.require_user)):
-    stats = player_stats(_account_id(user))
-    if stats["name"] and (stats["name"], stats["avatar_url"]) != (user["name"], user["avatar_url"]):
+def my_stats(
+    wait: bool = Query(False, description="true: дочекатися нових даних замість збереженої копії"),
+    user: dict = Depends(auth.require_user),
+):
+    stats = _statistics(player_profile(_account_id(user), wait))
+    if stats["fresh"] and stats["name"] and (stats["name"], stats["avatar_url"]) != (user["name"], user["avatar_url"]):
         db.update_user(user["steam_id"], stats["name"], stats["avatar_url"])
     return stats
 
@@ -294,12 +314,10 @@ def refresh(user: dict = Depends(auth.require_user)):
         log.warning("Профіль %d: не вдалося оновити (%r)", account_id, error)
         _refreshed.pop(account_id, None)
         raise HTTPException(status_code=502, detail="OpenDota зараз не відповідає")
-    with _history_locks[account_id]:
-        if account_id in _histories:
-            _histories[account_id] = (0, _histories[account_id][1])
     with _locks[account_id]:
-        if account_id in _cache:
-            _cache[account_id] = (0, _cache[account_id][1])  # застаріла, але лишається запасною
+        if account_id in _profiles:
+            _profiles[account_id] = {**_profiles[account_id], "stale": True}    # лишається запасною
+        _failed.pop(account_id, None)
     return {"status": "ok"}
 
 
