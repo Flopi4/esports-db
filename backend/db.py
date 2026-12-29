@@ -815,11 +815,11 @@ def favorite_names(steam_id: int) -> list[str]:
 
 
 def favorites(steam_id: int, matches: int = 10) -> dict:
-    """Улюблені команди з формою та останні матчі, де грала хоча б одна з них."""
+    """Улюблені команди та останні матчі, де грала хоча б одна з них."""
     conn = connect()
     try:
         teams = conn.fetchall(
-            "SELECT t.id, t.name, t.logo_url, t.rating FROM favorite_teams f JOIN teams t ON t.name = f.team_name "
+            "SELECT t.name, t.logo_url, t.rating FROM favorite_teams f JOIN teams t ON t.name = f.team_name "
             "WHERE f.steam_id = :id ORDER BY COALESCE(t.rating, 0) DESC, t.name",
             {"id": steam_id},
         )
@@ -833,7 +833,7 @@ def favorites(steam_id: int, matches: int = 10) -> dict:
         return {
             "matches": _matches_list(conn, f"WHERE a.name IN {mine} OR b.name IN {mine}", {"id": steam_id}, matches),
             "players": players,
-            "teams": [{"form": _form(conn, t.pop("id")), **t} for t in teams],
+            "teams": teams,
         }
     finally:
         conn.close()

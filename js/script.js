@@ -629,7 +629,7 @@ function averagesHtml(a) {
 function favoritesHtml({ teams, players, matches }) {
     const list = teams.map(t => `
         <a class="row" href="${teamUrl(t.name)}">
-            ${logoHtml(t.name, t.logo_url)}<span class="grow">${escapeHtml(shortName(t.name))}</span>${formHtml(t.form)}
+            ${logoHtml(t.name, t.logo_url)}<span class="grow">${escapeHtml(shortName(t.name))}</span>
         </a>`).join("")
         || messageHtml('Поки порожньо. Відкрийте <a class="link" href="teams.html">команду</a> й натисніть «В улюблені».');
     return panelHtml("Улюблені команди", list)
