@@ -640,39 +640,23 @@ function favoritesHtml({ teams, players, matches }) {
 const NO_MATCHES_HTML = messageHtml(`OpenDota поки не бачить ваших матчів. У Dota 2 відкрийте Налаштування → Спільнота
     й увімкніть «Expose Public Match Data» (відкриті дані матчів), а потім натисніть «Оновити».`);
 
-// Перемикач позицій над середніми показниками. Поки він завантажується, видно середнє за всі матчі
+// Середнє за кожну з п'яти позицій: окремі таблички під загальною
 async function setupMyPositions() {
-    const box = document.getElementById("myAverages");
+    const box = document.getElementById("myPositions");
     if (!box) return;
     let data;
     try {
         data = await apiGet("/me/positions");
     } catch (error) {
         console.error(error);
+        box.innerHTML = '<p class="message panel">Середнє за позиціями зараз недоступне: OpenDota не відповідає.</p>';
         return;
     }
-    if (!data.known) {
-        box.insertAdjacentHTML("beforeend", `<p class="muted small position-note">Середнього за позиціями поки немає:
-            OpenDota не знає лінії в жодному з ваших матчів.</p>`);
-        return;
-    }
-    const all = box.innerHTML;
-    const tabs = ["Усі", ...data.positions.map(p => p.name)].map((name, i) => `
-        <button type="button" data-position="${i}" aria-pressed="${i === 0}"${i && !data.positions[i - 1].games ? " disabled" : ""}>${name}</button>`);
-    box.innerHTML = `<div class="position-tabs" role="group" aria-label="Позиція">${tabs.join("")}</div><div>${all}</div>
-        <p class="muted small position-note">Позицію визначено за лінією та фармом у ${number(data.known)} з ${number(data.total)} матчів.
+    box.innerHTML = data.positions.map(p => panelHtml(p.name,
+        p.games ? averagesHtml(p.averages) : messageHtml("Матчів на цій позиції не знайдено."),
+        p.games ? `<span class="muted">${matchesCount(p.games)} · вінрейт</span> <b>${percent(p.wins, p.wins + p.losses)}</b>` : "")).join("")
+        + `<p class="muted small">Позицію визначено за лінією та фармом у ${number(data.known)} з ${number(data.total)} матчів.
             Решта: OpenDota не знає лінії або режим незвичайний, як-от Turbo.</p>`;
-    const rows = box.children[1];
-    box.firstElementChild.addEventListener("click", (e) => {
-        const button = e.target.closest("button");
-        if (!button) return;
-        for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === button));
-        const p = data.positions[button.dataset.position - 1];
-        rows.innerHTML = p ? `
-            <div class="row"><span class="grow muted">Матчі</span><b class="num">${number(p.games)}</b></div>
-            <div class="row"><span class="grow muted">Вінрейт</span><b class="num">${percent(p.wins, p.wins + p.losses)}</b></div>
-            ${averagesHtml(p.averages)}` : all;
-    });
 }
 
 const setupProfile = () => { setupMyMatches(); setupMyPositions(); };
@@ -867,7 +851,8 @@ async function profilePageHtml() {
             </div>
             <div class="stack">
                 ${side}
-                ${total ? panelHtml("У середньому за матч", `<div id="myAverages">${averagesHtml(stats.averages)}</div>`) : ""}
+                ${total ? panelHtml("У середньому за матч", averagesHtml(stats.averages), '<span class="muted">усі матчі</span>')
+                    + '<div class="stack positions" id="myPositions"><p class="message panel">Рахую середнє за позиціями...</p></div>' : ""}
             </div>
         </div>
     `;
