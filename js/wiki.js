@@ -226,7 +226,7 @@ async function heroPageHtml() {
             ${heroBlockHtml("wide", "Здібності", abilityPickerHtml(h.abilities))}
             ${heroBlockHtml("third", "Таланти", talentsHtml(h.talents))}
             ${upgrades ? heroBlockHtml("wide", "Покращення Аганіма", upgrades) : ""}
-            ${heroBlockHtml(upgrades ? "third" : "full", "Про героя", `<p>${escapeHtml(h.summary)}</p>
+            ${heroBlockHtml(upgrades ? "third hero-about" : "full", "Про героя", `<p>${escapeHtml(h.summary)}</p>
                 <details><summary>Історія</summary><p class="lines">${escapeHtml(h.lore)}</p></details>`)}
             <div class="hero-play" id="heroPlay"></div>
         </div>`;

@@ -1075,7 +1075,8 @@ a.result.L:hover { color: var(--loss); }
 .recent-items { display: flex; flex-wrap: wrap; gap: 8px; text-align: center; }
 @media (max-width: 1100px) {
     .hero-block.third, .hero-block.wide { grid-column: span 6; }
-    .hero-block.wide { grid-column: 1 / -1; }
+    .hero-grid { grid-auto-flow: dense; }
+    .hero-block.wide, .hero-block.hero-about { grid-column: 1 / -1; }
     .build-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
