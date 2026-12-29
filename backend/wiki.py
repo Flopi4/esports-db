@@ -531,8 +531,5 @@ def item(key: str):
         "current": bool(base["section"] or base["tier"]), "recipes": recipes,
         "builds_into": [_short(i) for i in sorted(data.values(), key=lambda i: (i["cost"], i["name"]))
                         if i["section"] and any(key in parts for parts in i["recipes"])],
-        "others": [_short(i) for i in sorted(data.values(), key=lambda i: (i["cost"], i["name"]))
-                   if i["key"] != key and (i["tier"] == base["tier"] if base["tier"]
-                                           else base["section"] and i["section"] == base["section"])],
         **details,
     }

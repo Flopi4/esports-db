@@ -387,7 +387,7 @@ const craftPartHtml = (p) => `
     <div class="craft-part">
         ${shopItemHtml(p)}
         <a href="${itemUrl(p.key)}">${escapeHtml(p.name)}</a>
-        ${p.parts.length ? `<div class="craft-sub"><span class="muted small">з</span>${p.parts.map(sub =>
+        ${p.parts.length ? `<div class="craft-sub">${p.parts.map(sub =>
             linkedImageHtml(itemUrl, "item", sub)).join("")}${p.recipe_cost ? `<span class="muted small">+ ${number(p.recipe_cost)}</span>` : ""}</div>` : ""}
     </div>`;
 
@@ -448,11 +448,8 @@ async function itemPageHtml() {
     const about = blocksHtml(i.text) + notesHtml(i.notes) + (i.lore ? `<p class="muted lore">${escapeHtml(i.lore)}</p>` : "");
     const parts = i.recipes.flatMap(r => r.parts);
     setupItemCards(document.getElementById("itemPage"),
-        new Map([...parts, ...i.builds_into, ...i.others.map(o => ({ ...o, section: place }))].map(o => [o.key, o])));
+        new Map([...parts, ...i.builds_into].map(o => [o.key, o])));
     const timed = i.section && i.cost >= 1400;
-    const others = i.others.length ? panelHtml(i.tier ? `Інші предмети ступеня ${i.tier}` : `Ще в розділі «${escapeHtml(i.section)}»`,
-        itemTilesHtml(i.others), i.others.length) : "";
-    const wide = !timed && !parts.length; // ліва колонка коротка, тож сусідні предмети показуємо в ній
     return `
         <div class="profile">
             ${imageHtml("item-portrait", i)}
@@ -471,13 +468,11 @@ async function itemPageHtml() {
                 ${i.recipes.map((r, n) => panelHtml(i.recipes.length > 1 ? `Складання, варіант ${n + 1}` : "Складання", recipeHtml(r))).join("")}
                 ${timed ? '<div id="itemBuyers"></div>' : ""}
                 ${i.builds_into.length ? panelHtml("Входить до складу", itemTilesHtml(i.builds_into), i.builds_into.length) : ""}
-                ${wide ? others : ""}
             </div>
             <div class="stack">
                 ${i.bonuses.length ? panelHtml("Бонуси", bonusesHtml(i.bonuses)) : ""}
                 ${tier ? panelHtml("Як отримати", `<div class="panel-body">Виготовляють за <b>${tier.cost}</b> лютиту, починаючи з <b class="tone-time">${tier.start}</b>. Лютит дають зачищені табори нейтральних кріпів.</div>`) : ""}
                 ${timed ? '<div id="itemTimes"></div>' : ""}
-                ${wide ? "" : others}
             </div>
         </div>
         ${tier ? `<div class="item-enhancements"><h2>Зачарування ступеня ${i.tier}</h2><p class="muted enhancement-note">${ENHANCEMENT_NOTE}</p>${enhancementGroupsHtml(tier)}</div>` : ""}`;
