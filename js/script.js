@@ -695,8 +695,11 @@ const setupProfile = () => { setupMyMatches(); setupMyPositions(); };
 
 const myFiltersHtml = `
     <form class="my-filters" id="myFilters" aria-label="Фільтри моїх матчів">
-        <div class="field"><label for="hero">Герой</label>
-            <select id="hero" name="hero" disabled><option value="">Усі герої</option></select></div>
+        <div class="field"><label for="heroInput">Герой</label>
+            <select name="hero" disabled hidden><option value="">Усі герої</option></select>
+            <input class="picker" id="heroInput" type="text" placeholder="Усі герої" autocomplete="off" spellcheck="false" disabled
+                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="heroOptions">
+            <div class="suggestions-box" id="heroOptions" role="listbox" aria-label="Герої"></div></div>
         <div class="field"><label for="result">Результат</label>
             <select id="result" name="result" disabled>
                 <option value="">Будь-який</option><option value="win">Перемога</option><option value="loss">Поразка</option>
@@ -715,6 +718,97 @@ const myFiltersHtml = `
     </form>
     <p class="my-summary muted" id="mySummary" aria-live="polite">Завантажую всю історію матчів...</p>`;
 
+// Список героїв, у якому можна писати. Вибране зберігає прихований select, тож решта фільтрів працює з ним, як зі звичайним.
+// Повертає функцію, що показує в полі поточний вибір
+function setupHeroPicker(select, input, box, heroes) {
+    const simple = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); // «antimage» знаходить Anti-Mage
+    const options = heroes.map(h => {
+        const words = h.name.split(/[\s-]+/);
+        return { ...h, words: words.map((_, i) => simple(words.slice(i).join(""))), initials: simple(words.map(w => w[0]).join("")) };
+    });
+    let active = -1;
+
+    // Спершу точні скорочення (pa, qop) і назви, що починаються із запиту, далі слова всередині назви, неповні скорочення і збіг будь-де
+    const rank = (hero, query) => hero.words.length > 1 && hero.initials === query ? 0 : hero.words[0].startsWith(query) ? 0.5 : hero.words.some(w => w.startsWith(query)) ? 1
+        : hero.initials.startsWith(query) ? 2 : hero.words[0].includes(query) ? 3 : -1;
+    const items = () => box.querySelectorAll(".suggestion");
+    const chosen = () => heroes.find(h => h.key === select.value)?.name ?? "";
+    const show = () => { input.value = chosen(); };
+
+    const setActive = (index) => {
+        active = index;
+        items().forEach((item, i) => {
+            item.classList.toggle("active", i === index);
+            if (i === index) item.scrollIntoView({ block: "nearest" });
+        });
+        if (index >= 0) input.setAttribute("aria-activedescendant", `heroOption-${index}`);
+        else input.removeAttribute("aria-activedescendant");
+    };
+    const close = () => {
+        box.classList.remove("open");
+        input.setAttribute("aria-expanded", "false");
+        setActive(-1);
+    };
+    const open = (text) => {
+        const query = simple(text);
+        const found = query ? options.map(hero => ({ hero, order: rank(hero, query) })).filter(o => o.order >= 0)
+            .sort((a, b) => a.order - b.order).map(o => o.hero) : [{ key: "", name: "Усі герої" }, ...options];
+        box.innerHTML = found.map((h, i) => `
+            <div class="suggestion" id="heroOption-${i}" role="option" aria-selected="${h.key === select.value}" data-key="${escapeHtml(h.key)}">
+                ${h.img ? `<img class="hero" src="${escapeHtml(h.img)}" alt="" loading="lazy">` : ""}
+                <span class="suggestion-name">${markMatch(h.name, text.trim())}</span>
+                ${h.key ? `<span class="suggestion-note">${number(h.games)}</span>` : ""}
+            </div>`).join("") || '<div class="suggestion-empty">Такого героя у ваших матчах немає.</div>';
+        box.classList.add("open");
+        input.setAttribute("aria-expanded", "true");
+        box.scrollTop = 0;
+        setActive(query ? (found.length ? 0 : -1) : found.findIndex(h => h.key === select.value));
+    };
+    const choose = (item) => {
+        const changed = select.value !== item.dataset.key;
+        select.value = item.dataset.key;
+        show();
+        close();
+        if (changed) select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const start = () => {
+        if (box.classList.contains("open")) return;
+        input.select();
+        open("");
+    };
+
+    input.addEventListener("focus", start);
+    input.addEventListener("click", () => {
+        start();
+        if (input.value === chosen()) input.select(); // щоб нова назва одразу замінила стару
+    });
+    input.addEventListener("input", () => open(input.value));
+    input.addEventListener("change", (e) => e.stopPropagation()); // саме набирання тексту фільтрів не змінює
+    input.addEventListener("blur", () => { close(); show(); });
+    input.addEventListener("keydown", (e) => {
+        const count = items().length;
+        const isOpen = box.classList.contains("open");
+        if (e.key === "Enter") {
+            e.preventDefault();
+            if (isOpen && items()[active]) choose(items()[active]);
+        } else if (e.key === "Escape") {
+            close();
+            show();
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!isOpen) start();
+            else if (count) setActive(e.key === "ArrowDown" ? (active + 1) % count : (active <= 0 ? count : active) - 1);
+        }
+    });
+    box.addEventListener("mousedown", (e) => e.preventDefault()); // поле не втрачає фокус до вибору
+    box.addEventListener("click", (e) => {
+        const item = e.target.closest(".suggestion");
+        if (item) choose(item);
+    });
+    input.disabled = false;
+    return show;
+}
+
 // Фільтри в профілі. Поки історія завантажується, у таблиці останні матчі зі статистики
 async function setupMyMatches() {
     const form = document.getElementById("myFilters");
@@ -727,6 +821,7 @@ async function setupMyMatches() {
     const saved = new URLSearchParams(window.location.search);
     let matches = [];
     let request = 0; // відповіді на застарілі запити пропускаємо
+    let showHero = () => {};
 
     const dayStart = (iso, plusDays = 0) => {
         const [year, month, day] = iso.split("-").map(Number);
@@ -768,6 +863,7 @@ async function setupMyMatches() {
     };
 
     const showState = () => {
+        showHero();
         for (const box of form.querySelectorAll(".my-dates")) box.hidden = fields.days.value !== "custom";
         reset.disabled = !keys.some(key => fields[key].value);
     };
@@ -805,6 +901,7 @@ async function setupMyMatches() {
         fields[key].value = saved.get(key) ?? "";
         if (fields[key].selectedIndex === -1) fields[key].value = ""; // у посиланні невідоме значення
     }
+    showHero = setupHeroPicker(fields.hero, fields.heroInput, document.getElementById("heroOptions"), data.heroes);
     showState();
     if (!reset.disabled) apply();
 }

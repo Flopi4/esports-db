@@ -239,7 +239,7 @@ def my_matches(
         and (since is None or m["started_at"] >= since)
         and (until is None or m["started_at"] < until)
     ]
-    heroes = Counter((m["hero"]["key"], m["hero"]["name"]) for m in history if m["hero"].get("key"))
+    heroes = Counter((m["hero"]["name"], m["hero"]["key"], m["hero"]["img"]) for m in history if m["hero"].get("key"))
     return {
         "total": len(found),
         "wins": sum(m["won"] is True for m in found),
@@ -248,8 +248,8 @@ def my_matches(
         if found else None,
         "matches": found[offset:offset + limit],
         # Для списків у фільтрах: лише те, що гравець справді грав
-        "heroes": [{"key": key, "name": name, "games": games}
-                   for (key, name), games in sorted(heroes.items(), key=lambda item: item[0][1])],
+        "heroes": [{"key": key, "name": name, "img": img, "games": games}
+                   for (name, key, img), games in sorted(heroes.items())],
         "modes": [{"name": name, "games": games} for name, games in Counter(m["mode"] for m in history).most_common()],
     }
 

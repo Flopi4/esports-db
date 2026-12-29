@@ -334,6 +334,18 @@ a.row:hover { background: var(--hover); color: inherit; }
 .my-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 12px; align-items: end; padding: 14px; }
 .my-filters .field { margin: 0; min-width: 0; }
 .my-filters select { width: 100%; }
+.my-filters .field { position: relative; }
+.my-filters .picker {
+    padding-right: 30px;
+    background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23a89d94' stroke-width='2'%3E%3Cpath d='m3 5.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 9px center;
+    text-overflow: ellipsis;
+}
+.my-filters .suggestions-box { left: 0; right: auto; min-width: 250px; max-height: min(360px, 60vh); z-index: 5; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.my-filters .picker:not(:focus)::placeholder { color: var(--text); }
+.my-filters .suggestion { cursor: pointer; }
+.my-filters .suggestion[aria-selected="true"] { background: rgba(var(--accent-rgb), 0.16); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+.my-filters .suggestion[aria-selected="true"].active { background: rgba(var(--accent-rgb), 0.28); }
+.panel:has(.my-filters .suggestions-box.open) { overflow: visible; }
 .my-filters :disabled { opacity: 0.5; }
 .my-summary { padding: 0 14px 12px; }
 .my-summary b { color: var(--text); }
