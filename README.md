@@ -2,7 +2,11 @@
 
 **Уся професійна Dota 2 в одній базі:** команди, гравці, матчі й турніри 2026 року з реальними даними, які оновлюються кожні 15 хвилин.
 
-> **In English:** a full-stack pet project. A vanilla JavaScript frontend talks to a Python (FastAPI) REST API backed by MySQL. A background job pulls professional Dota 2 matches from the OpenDota API, groups single games into series and keeps the database up to date.
+**Сайт: [dotabase.onrender.com](https://dotabase.onrender.com)** · [документація API](https://dotabase.onrender.com/docs)
+
+Сайт на безкоштовному хостингу: після паузи без відвідувачів перше відкриття може тривати близько хвилини.
+
+> **In English:** a full-stack pet project. A vanilla JavaScript frontend talks to a Python (FastAPI) REST API backed by MySQL. A background job pulls professional Dota 2 matches from the OpenDota API, groups single games into series and keeps the database up to date. Live at [dotabase.onrender.com](https://dotabase.onrender.com); the first load may take about a minute while the free server wakes up.
 
 ![Головна сторінка](docs/home.png)
 
@@ -20,7 +24,9 @@
 - улюблені команди з їхніми матчами та улюблені гравці у профілі;
 - адаптивна верстка для телефону.
 
-![Сторінка команд](docs/teams.png)
+![Матчі з фільтрами](docs/matches.png)
+
+![Сторінка гравця](docs/player.png)
 
 ## Як це працює
 
@@ -34,7 +40,7 @@ flowchart LR
 
 Сторінки ніколи не звертаються до OpenDota напряму. Тому сторінки відкриваються швидко, ліміт запитів не витрачається на відвідувачів, а якщо OpenDota недоступна, сайт показує вже збережені дані.
 
-**Технології:** Python, FastAPI, MySQL 8 (або SQLite), PyMySQL, HTML5, CSS3, JavaScript без фреймворків.
+**Технології:** Python, FastAPI, MySQL 8 (або SQLite), PyMySQL, HTML5, CSS3, JavaScript без фреймворків. Хостинг: Render і TiDB Cloud.
 
 ### Цікаві рішення
 
@@ -90,11 +96,11 @@ py.exe -m http.server 5500 --bind 127.0.0.1
 
 ### Хостинг
 
-Код підготовлено до безкоштовного хостингу, але сайт ще не розміщено. Сторінки й API віддає один сервіс Render (`render.yaml`), а базою може бути сумісна з MySQL хмарна TiDB Cloud. Адресу й пароль бази вводять у панелі Render, у git їх немає. Змінні описано в `backend/.env.example`.
+Сайт працює на безкоштовних планах. Сторінки й API віддає один сервіс Render (`render.yaml`), а дані лежать у сумісній з MySQL хмарній базі TiDB Cloud. Після кожного push у гілку `dotabase` Render сам оновлює сайт. Адресу й пароль бази вводять у панелі Render, у git їх немає. Змінні описано в `backend/.env.example`.
 
 ## API
 
-Інтерактивна документація (Swagger) відкривається на http://127.0.0.1:8000/docs, коли працює бекенд.
+Інтерактивна документація (Swagger) є на [живому сайті](https://dotabase.onrender.com/docs), а локально на http://127.0.0.1:8000/docs, коли працює бекенд.
 
 | Адреса | Що віддає |
 |---|---|
@@ -112,7 +118,7 @@ py.exe -m http.server 5500 --bind 127.0.0.1
 | `/api/status` | джерело даних, час оновлення, кількість записів |
 | `/api/auth/steam/login`, `/api/auth/logout` | вхід через Steam і вихід |
 | `/api/me`, `/api/me/stats` | хто увійшов і його статистика |
-| `/api/me/favorites` | улюблені команди |
+| `/api/me/favorites` | улюблені команди та гравці |
 | `/api/messages` | надіслати повідомлення з форми контактів |
 
 ![Документація API](docs/api.png)
@@ -143,7 +149,7 @@ py.exe -m http.server 5500 --bind 127.0.0.1
 - Статистика гравця охоплює лише карти, які є в базі, і оновлюється раз на 3 години. У демо-режимі її немає, бо гравці вигадані.
 - Якщо OpenDota не позначає повний склад команди, його взято з її останньої карти, тому там можливі гравці на заміні. Гравець належить лише одній команді, тож у деяких складах людей менше п'яти.
 - Повідомлення з форми контактів зберігаються в базі, на пошту вони не надходять. Прочитати їх: `py.exe messages.py` у папці `backend`.
-- Сайт запускається локально, публічного сервера ще немає.
+- Безкоштовний сервер засинає після 15 хвилин без відвідувачів. Поки він спить, дані не оновлюються; свіжі матчі завантажуються після пробудження.
 
 ## Автор
 
