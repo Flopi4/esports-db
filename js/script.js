@@ -640,6 +640,43 @@ function favoritesHtml({ teams, players, matches }) {
 const NO_MATCHES_HTML = messageHtml(`OpenDota поки не бачить ваших матчів. У Dota 2 відкрийте Налаштування → Спільнота
     й увімкніть «Expose Public Match Data» (відкриті дані матчів), а потім натисніть «Оновити».`);
 
+// Перемикач позицій над середніми показниками. Поки він завантажується, видно середнє за всі матчі
+async function setupMyPositions() {
+    const box = document.getElementById("myAverages");
+    if (!box) return;
+    let data;
+    try {
+        data = await apiGet("/me/positions");
+    } catch (error) {
+        console.error(error);
+        return;
+    }
+    if (!data.known) {
+        box.insertAdjacentHTML("beforeend", `<p class="muted small position-note">Середнього за позиціями поки немає:
+            OpenDota не знає лінії в жодному з ваших матчів.</p>`);
+        return;
+    }
+    const all = box.innerHTML;
+    const tabs = ["Усі", ...data.positions.map(p => p.name)].map((name, i) => `
+        <button type="button" data-position="${i}" aria-pressed="${i === 0}"${i && !data.positions[i - 1].games ? " disabled" : ""}>${name}</button>`);
+    box.innerHTML = `<div class="position-tabs" role="group" aria-label="Позиція">${tabs.join("")}</div><div>${all}</div>
+        <p class="muted small position-note">Позицію визначено за лінією та фармом у ${number(data.known)} з ${number(data.total)} матчів.
+            Решта: OpenDota не знає лінії або режим незвичайний, як-от Turbo.</p>`;
+    const rows = box.children[1];
+    box.firstElementChild.addEventListener("click", (e) => {
+        const button = e.target.closest("button");
+        if (!button) return;
+        for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === button));
+        const p = data.positions[button.dataset.position - 1];
+        rows.innerHTML = p ? `
+            <div class="row"><span class="grow muted">Матчі</span><b class="num">${number(p.games)}</b></div>
+            <div class="row"><span class="grow muted">Вінрейт</span><b class="num">${percent(p.wins, p.wins + p.losses)}</b></div>
+            ${averagesHtml(p.averages)}` : all;
+    });
+}
+
+const setupProfile = () => { setupMyMatches(); setupMyPositions(); };
+
 const myFiltersHtml = `
     <form class="my-filters" id="myFilters" aria-label="Фільтри моїх матчів">
         <div class="field"><label for="hero">Герой</label>
@@ -781,7 +818,7 @@ async function profilePageHtml() {
             e.target.textContent = "Оновлюю...";
             try {
                 await apiSend("POST", "/me/refresh");
-                fillPage("profilePage", profilePageHtml).then(setupMyMatches);
+                fillPage("profilePage", profilePageHtml).then(setupProfile);
             } catch (error) {
                 e.target.textContent = error.message === "API 429" ? "Щойно оновлено" : "Не вдалося оновити";
             }
@@ -830,7 +867,7 @@ async function profilePageHtml() {
             </div>
             <div class="stack">
                 ${side}
-                ${total ? panelHtml("У середньому за матч", averagesHtml(stats.averages)) : ""}
+                ${total ? panelHtml("У середньому за матч", `<div id="myAverages">${averagesHtml(stats.averages)}</div>`) : ""}
             </div>
         </div>
     `;
@@ -1211,7 +1248,7 @@ document.addEventListener("DOMContentLoaded", () => {
     fillPage("teamPage", teamPageHtml);
     fillPage("playerPage", playerPageHtml);
     fillPage("matchPage", matchPageHtml).then(setupAdvantageChart);
-    fillPage("profilePage", profilePageHtml).then(setupMyMatches);
+    fillPage("profilePage", profilePageHtml).then(setupProfile);
 });
 
 // ============================================================

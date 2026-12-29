@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 import auth
 import db
+import positions
 
 log = logging.getLogger("uvicorn.error")
 
@@ -37,12 +38,15 @@ PATHS = {
     "totals": "/totals?significant=0",
 }
 HISTORY = "/matches?significant=0&" + "&".join(f"project={field}" for field in (
-    "hero_id", "start_time", "duration", "game_mode", "kills", "deaths", "assists", "gold_per_min", "xp_per_min"))
+    "hero_id", "start_time", "duration", "game_mode", "kills", "deaths", "assists", "gold_per_min", "xp_per_min",
+    "last_hits", "hero_damage", "lane_role"))
 GAME_MODES = {
     1: "All Pick", 2: "Captains Mode", 3: "Random Draft", 4: "Single Draft", 5: "All Random",
     12: "Least Played", 16: "Captains Draft", 18: "Ability Draft", 19: "Event", 20: "Deathmatch",
     21: "1v1 Mid", 22: "Ranked All Pick", 23: "Turbo",
 }
+# Режими зі звичайними лініями 5 на 5. У Turbo та подіях інший фарм, у середнє за позиціями вони не входять
+POSITION_MODES = {1, 2, 3, 4, 5, 12, 16, 22}
 RANKS = ["Herald", "Guardian", "Crusader", "Archon", "Legend", "Ancient", "Divine", "Immortal"]
 AVERAGES = ["kills", "deaths", "assists", "gold_per_min", "xp_per_min", "last_hits", "hero_damage", "duration"]
 
@@ -95,8 +99,21 @@ def _match(m: dict, heroes: dict[int, dict]) -> dict:
         "won": None if m["radiant_win"] is None else m["radiant_win"] == radiant,
         "mode": GAME_MODES.get(m["game_mode"], "Інший режим"),
         "started_at": m["start_time"],
-        **{key: m.get(key) for key in ("duration", "kills", "deaths", "assists", "gold_per_min", "xp_per_min")},
+        **{key: m.get(key) for key in ("duration", "kills", "deaths", "assists", "gold_per_min", "xp_per_min",
+                                      "last_hits", "hero_damage")},
+        "position": positions.estimate(m.get("lane_role"), m.get("last_hits"), m["duration"])
+        if m["game_mode"] in POSITION_MODES else None,
     }
+
+
+def _averages(matches: list[dict]) -> dict:
+    """Середнє за матч. Чого OpenDota не знає для окремих матчів, те не рахуємо."""
+    found = {}
+    for key in AVERAGES:
+        values = [m[key] for m in matches if m[key] is not None]
+        if values:
+            found[key] = round(sum(values) / len(values), 1)
+    return found
 
 
 def _load(account_id: int) -> dict:
@@ -223,6 +240,25 @@ def my_matches(
         "heroes": [{"key": key, "name": name, "games": games}
                    for (key, name), games in sorted(heroes.items(), key=lambda item: item[0][1])],
         "modes": [{"name": name, "games": games} for name, games in Counter(m["mode"] for m in history).most_common()],
+    }
+
+
+@router.get("/positions", summary="Моя середня статистика за позиціями")
+def my_positions(user: dict = Depends(auth.require_user)):
+    history = match_history(_account_id(user))
+    played = {number: [m for m in history if m["position"] == number] for number in positions.NAMES}
+    return {
+        "total": len(history),
+        "known": sum(map(len, played.values())),
+        "positions": [
+            {
+                "name": name, "games": len(played[number]),
+                "wins": sum(m["won"] is True for m in played[number]),
+                "losses": sum(m["won"] is False for m in played[number]),
+                "averages": _averages(played[number]),
+            }
+            for number, name in positions.NAMES.items()
+        ],
     }
 
 

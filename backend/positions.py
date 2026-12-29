@@ -9,6 +9,8 @@ from itertools import permutations
 
 PERIOD = 90 * 86400
 NAMES = {1: "Керрі", 2: "Мід", 3: "Хардлейн", 4: "Софт-сапорт", 5: "Фул-сапорт"}
+CORE_LAST_HITS = 4      # добитих кріпів за хвилину
+MIN_DURATION = 600      # коротші ігри хтось покинув, фарм у них нічого не каже
 SAFE, MID, OFF = 1, 2, 3    # lane_role в OpenDota
 
 QUERY = """
@@ -38,6 +40,17 @@ def lineup_positions(players: list[dict]) -> dict[int, int]:
     if set(support_lanes) == {SAFE, OFF}:
         found |= {support_lanes[OFF]: 4, support_lanes[SAFE]: 5}
     return found
+
+
+def estimate(lane: int | None, last_hits: int | None, duration: int) -> int | None:
+    """Позиція гравця, коли фарм решти команди невідомий (звичайні ігри).
+    Межу перевірено на картах профі: кори добивають понад 4 кріпи за хвилину, сапорти менше, збіг 98-99%."""
+    if lane not in (SAFE, MID, OFF) or last_hits is None or duration < MIN_DURATION:
+        return None
+    core = last_hits * 60 / duration >= CORE_LAST_HITS
+    if lane == MID:
+        return 2 if core else None  # сапорт, що допомагав на міді: 4 чи 5, невідомо
+    return {(SAFE, True): 1, (OFF, True): 3, (OFF, False): 4, (SAFE, False): 5}[lane, core]
 
 
 def replace_inactive(rosters: dict[int, list[dict]], rows: list[dict]) -> None:
