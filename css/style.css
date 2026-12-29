@@ -330,6 +330,14 @@ a.row:hover { background: var(--hover); color: inherit; }
 .match-filters .field { position: relative; margin: 0; }
 .match-filters .suggestions-box { left: 0; right: auto; min-width: 300px; z-index: 5; }
 .match-filters :disabled { opacity: 0.5; }
+.my-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 12px; align-items: end; padding: 14px; }
+.my-filters .field { margin: 0; min-width: 0; }
+.my-filters select { width: 100%; }
+.my-filters :disabled { opacity: 0.5; }
+.my-summary { padding: 0 14px 12px; }
+.my-summary b { color: var(--text); }
+.more { padding: 12px 14px; border-top: 1px solid var(--line); }
+.more .btn { width: 100%; }
 .date-range { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .btn.filters-toggle { display: none; margin-bottom: 10px; }
 #moreFound { display: block; width: 100%; margin-top: 10px; }

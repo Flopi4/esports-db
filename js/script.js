@@ -640,6 +640,122 @@ function favoritesHtml({ teams, players, matches }) {
 const NO_MATCHES_HTML = messageHtml(`OpenDota поки не бачить ваших матчів. У Dota 2 відкрийте Налаштування → Спільнота
     й увімкніть «Expose Public Match Data» (відкриті дані матчів), а потім натисніть «Оновити».`);
 
+const myFiltersHtml = `
+    <form class="my-filters" id="myFilters" aria-label="Фільтри моїх матчів">
+        <div class="field"><label for="hero">Герой</label>
+            <select id="hero" name="hero" disabled><option value="">Усі герої</option></select></div>
+        <div class="field"><label for="result">Результат</label>
+            <select id="result" name="result" disabled>
+                <option value="">Будь-який</option><option value="win">Перемога</option><option value="loss">Поразка</option>
+            </select></div>
+        <div class="field"><label for="mode">Режим</label>
+            <select id="mode" name="mode" disabled><option value="">Усі режими</option></select></div>
+        <div class="field"><label for="days">Період</label>
+            <select id="days" name="days" disabled>
+                <option value="">Увесь час</option><option value="7">Останні 7 днів</option>
+                <option value="30">Останні 30 днів</option><option value="365">Останній рік</option>
+                <option value="custom">Свої дати</option>
+            </select></div>
+        <div class="field my-dates" hidden><label for="from">Від</label><input type="date" id="from" name="from"></div>
+        <div class="field my-dates" hidden><label for="to">До</label><input type="date" id="to" name="to"></div>
+        <div class="field"><button class="btn ghost" type="reset" disabled>Скинути</button></div>
+    </form>
+    <p class="my-summary muted" id="mySummary" aria-live="polite">Завантажую всю історію матчів...</p>`;
+
+// Фільтри в профілі. Поки історія завантажується, у таблиці останні матчі зі статистики
+async function setupMyMatches() {
+    const form = document.getElementById("myFilters");
+    if (!form) return;
+    const list = document.getElementById("myMatches");
+    const summary = document.getElementById("mySummary");
+    const keys = ["hero", "result", "mode", "days", "from", "to"];
+    const fields = form.elements;
+    const reset = form.querySelector("[type=reset]");
+    const saved = new URLSearchParams(window.location.search);
+    let matches = [];
+    let request = 0; // відповіді на застарілі запити пропускаємо
+
+    const dayStart = (iso, plusDays = 0) => {
+        const [year, month, day] = iso.split("-").map(Number);
+        return Math.floor(new Date(year, month - 1, day + plusDays) / 1000); // північ за часом користувача
+    };
+    const apiQuery = () => {
+        const query = new URLSearchParams({ offset: matches.length });
+        for (const key of ["hero", "result", "mode"]) if (fields[key].value) query.set(key, fields[key].value);
+        const days = fields.days.value;
+        if (days === "custom") {
+            if (fields.from.value) query.set("since", dayStart(fields.from.value));
+            if (fields.to.value) query.set("until", dayStart(fields.to.value, 1));
+        } else if (days) query.set("since", Math.floor(Date.now() / 1000) - days * 86400);
+        return query;
+    };
+
+    const load = async (more = false) => {
+        const current = ++request;
+        if (!more) matches = [];
+        try {
+            const data = await apiGet(`/me/matches?${apiQuery()}`);
+            if (current !== request) return null;
+            matches.push(...data.matches);
+            const a = data.averages;
+            summary.innerHTML = data.total ? `Знайдено <b>${number(data.total)}</b> ${plural(data.total, "матч", "матчі", "матчів")}`
+                + ` · вінрейт <b>${percent(data.wins, data.wins + data.losses)}</b>`
+                + ` (<span class="win">${number(data.wins)}</span> – <span class="loss">${number(data.losses)}</span>)`
+                + ` · у середньому <b>${a.kills} / ${a.deaths} / ${a.assists}</b>` : "";
+            list.innerHTML = data.total ? myMatchesHtml(matches)
+                + (matches.length < data.total ? '<div class="more"><button class="btn ghost" type="button">Показати ще</button></div>' : "")
+                : messageHtml("За цими умовами матчів немає.");
+            return data;
+        } catch (error) {
+            if (current !== request) return null;
+            console.error(error);
+            summary.textContent = "OpenDota зараз не відповідає, тому фільтри не працюють. Спробуйте за кілька хвилин.";
+            return null;
+        }
+    };
+
+    const showState = () => {
+        for (const box of form.querySelectorAll(".my-dates")) box.hidden = fields.days.value !== "custom";
+        reset.disabled = !keys.some(key => fields[key].value);
+    };
+    const apply = () => {
+        showState();
+        const used = keys.filter(key => fields[key].value && (!["from", "to"].includes(key) || fields.days.value === "custom"));
+        const query = new URLSearchParams(used.map(key => [key, fields[key].value]));
+        window.history.replaceState(null, "", query.size ? `?${query}` : window.location.pathname);
+        return load();
+    };
+
+    form.addEventListener("submit", (e) => e.preventDefault());
+    form.addEventListener("change", apply);
+    form.addEventListener("reset", () => setTimeout(apply)); // поля очищуються після цієї події
+    list.addEventListener("click", (e) => {
+        if (!e.target.closest(".more button")) return;
+        e.target.disabled = true;
+        load(true);
+    });
+
+    const data = await load();
+    if (!data) return;
+    if (!data.heroes.length) {  // OpenDota не бачить жодного матчу, фільтрувати нічого
+        form.hidden = true;
+        summary.textContent = "";
+        list.innerHTML = NO_MATCHES_HTML;
+        return;
+    }
+    fields.hero.insertAdjacentHTML("beforeend", data.heroes.map(h =>
+        `<option value="${escapeHtml(h.key)}">${escapeHtml(h.name)} (${h.games})</option>`).join(""));
+    fields.mode.insertAdjacentHTML("beforeend", data.modes.map(m =>
+        `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)} (${m.games})</option>`).join(""));
+    for (const key of ["hero", "result", "mode", "days"]) fields[key].disabled = false;
+    for (const key of keys) {
+        fields[key].value = saved.get(key) ?? "";
+        if (fields[key].selectedIndex === -1) fields[key].value = ""; // у посиланні невідоме значення
+    }
+    showState();
+    if (!reset.disabled) apply();
+}
+
 async function profilePageHtml() {
     const failed = new URLSearchParams(window.location.search).get("login") === "failed";
     let user = await apiGet("/me");
@@ -665,7 +781,7 @@ async function profilePageHtml() {
             e.target.textContent = "Оновлюю...";
             try {
                 await apiSend("POST", "/me/refresh");
-                fillPage("profilePage", profilePageHtml);
+                fillPage("profilePage", profilePageHtml).then(setupMyMatches);
             } catch (error) {
                 e.target.textContent = error.message === "API 429" ? "Щойно оновлено" : "Не вдалося оновити";
             }
@@ -707,7 +823,8 @@ async function profilePageHtml() {
         ${head}${tiles}
         <div class="layout">
             <div class="stack">
-                ${panelHtml("Останні матчі", stats.matches.length ? myMatchesHtml(stats.matches) : NO_MATCHES_HTML,
+                ${panelHtml("Мої матчі", total || stats.matches.length
+                    ? `${myFiltersHtml}<div id="myMatches">${myMatchesHtml(stats.matches)}</div>` : NO_MATCHES_HTML,
                     `<span class="muted">OpenDota, ${escapeHtml(timeAgo(stats.loaded_at))}</span>`)}
                 ${stats.heroes.length ? panelHtml("Найчастіші герої", myHeroesHtml(stats.heroes)) : ""}
             </div>
@@ -1094,7 +1211,7 @@ document.addEventListener("DOMContentLoaded", () => {
     fillPage("teamPage", teamPageHtml);
     fillPage("playerPage", playerPageHtml);
     fillPage("matchPage", matchPageHtml).then(setupAdvantageChart);
-    fillPage("profilePage", profilePageHtml);
+    fillPage("profilePage", profilePageHtml).then(setupMyMatches);
 });
 
 // ============================================================
