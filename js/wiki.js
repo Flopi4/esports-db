@@ -219,20 +219,135 @@ const itemRowHtml = (i) => `
         ${imageHtml("item", i)}<span class="grow">${escapeHtml(i.name)}</span>${costHtml(i.cost)}
     </a>`;
 
+// Крамниця: групи предметів зібрано в три частини
+const BASIC_SECTIONS = ["Витратні", "Атрибути", "Спорядження", "Різне", "Таємна крамниця"];
+const SHOP_PARTS = [
+    ["Базові предмети", g => !g.neutral && BASIC_SECTIONS.includes(g.title)],
+    ["Складені предмети", g => !g.neutral && !BASIC_SECTIONS.includes(g.title)],
+    ["Нейтральні предмети", g => g.neutral],
+];
+
+const shopItemHtml = (i, neutral) => `
+    <a class="shop-item" href="${itemUrl(i.key)}" data-key="${escapeHtml(i.key)}" aria-label="${escapeHtml(i.name)}">
+        ${i.img ? `<img src="${escapeHtml(i.img)}" alt="" loading="lazy" width="88" height="64">` : '<span class="no-image">?</span>'}
+        ${neutral || i.cost === null ? "" : `<span class="gold">${number(i.cost)}</span>`}
+    </a>`;
+
 async function itemsHtml() {
     const groups = await apiGet("/items");
     const [name, kind] = ["itemName", "itemKind"].map(id => document.getElementById(id));
     const render = () => {
         const text = name.value.trim().toLowerCase();
-        return groups.filter(g => !kind.value || g.neutral === (kind.value === "neutral")).map(g => {
-            const found = g.items.filter(i => i.name.toLowerCase().includes(text));
-            return found.length ? panelHtml(escapeHtml(g.title), found.map(itemRowHtml).join(""), found.length) : "";
+        const found = groups.filter(g => !kind.value || g.neutral === (kind.value === "neutral"))
+            .map(g => ({ ...g, items: g.items.filter(i => i.name.toLowerCase().includes(text)) }))
+            .filter(g => g.items.length);
+        return SHOP_PARTS.map(([title, belongs]) => {
+            const part = found.filter(belongs);
+            return part.length ? `
+                <h2>${title}</h2>
+                <div class="shop${part[0].neutral ? " neutral" : ""}">${part.map(g => `
+                    <section><h3>${escapeHtml(g.title.replace("Нейтральні, рівень", "Рівень"))}</h3>
+                        <div class="shop-items">${g.items.map(i => shopItemHtml(i, g.neutral)).join("")}</div></section>`).join("")}</div>` : "";
         }).join("") || messageHtml("Таких предметів немає. Перевірте назву.");
     };
     const page = document.getElementById("itemsPage");
     name.oninput = kind.oninput = () => { page.innerHTML = render(); };
+    setupItemCards(page, new Map(groups.flatMap(g => g.items.map(i => [i.key, { ...i, section: g.title }]))));
     return render();
 }
+
+// Віконце з описом біля предмета. Мишкою: під час наведення, на телефоні: після дотику
+function setupItemCards(page, items) {
+    const card = document.createElement("div");
+    card.className = "item-card";
+    card.id = "itemCard";
+    card.hidden = true;
+    document.body.append(card);
+    const details = new Map(); // уже завантажені описи
+    const touch = window.matchMedia("(hover: none)");
+    let shown = null;
+    let timer;
+
+    const cardHtml = (i, full) => `
+        <div class="item-card-head">${imageHtml("item-portrait", i)}
+            <div><b>${escapeHtml(i.name)}</b>
+                <span class="muted small">${[full?.name_uk, i.section].filter(Boolean).map(escapeHtml).join(" · ")}</span>${costHtml(i.cost)}</div>
+        </div>
+        ${full ? `
+            ${full.bonuses.length ? bonusesHtml(full.bonuses) : ""}
+            ${full.text.length ? `<div class="panel-body item-text">${blocksHtml(full.text)}</div>` : ""}
+            ${full.recipes.length ? `<div class="item-card-parts"><span class="muted small">Складається з</span>${full.recipes[0].parts.map(p =>
+                imageHtml("item", p)).join("")}${full.recipes[0].recipe_cost ? `<span class="small">+ рецепт ${costHtml(full.recipes[0].recipe_cost)}</span>` : ""}</div>` : ""}` : ""}
+        ${touch.matches ? `<a class="btn ghost" href="${itemUrl(i.key)}">Уся сторінка предмета</a>` : ""}`;
+
+    // Праворуч від предмета, якщо там тісно, то ліворуч, а на вузькому екрані під ним або над ним
+    const place = (link) => {
+        if (touch.matches) return; // на телефоні віконце закріплено внизу екрана
+        const box = link.getBoundingClientRect();
+        const [width, height] = [card.offsetWidth, card.offsetHeight];
+        const screen = { width: document.documentElement.clientWidth, height: window.innerHeight };
+        let left = box.right + 10;
+        let top = box.top - 10;
+        if (left + width > screen.width - 8) left = box.left - width - 10;
+        if (left < 8) {
+            left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 8), screen.width - width - 8);
+            top = box.bottom + 8 + height <= screen.height ? box.bottom + 8 : box.top - height - 8;
+        }
+        card.style.left = `${left}px`;
+        card.style.top = `${Math.max(8, Math.min(top, screen.height - height - 8))}px`;
+    };
+    const hide = () => {
+        clearTimeout(timer);
+        shown?.classList.remove("active");
+        shown = null;
+        card.hidden = true;
+    };
+    const show = async (link) => {
+        if (shown === link) return;
+        hide();
+        shown = link;
+        link.classList.add("active");
+        const { key } = link.dataset;
+        const draw = () => {
+            card.innerHTML = cardHtml(items.get(key), details.get(key));
+            card.hidden = false;
+            card.scrollTop = 0;
+            place(link);
+        };
+        draw();
+        if (details.has(key)) return;
+        timer = setTimeout(async () => { // мишка просто пробігає повз: опис не завантажуємо
+            try {
+                details.set(key, await apiGet(`/items/${encodeURIComponent(key)}`));
+                if (shown === link) draw();
+            } catch (error) {
+                console.error(error); // назва й ціна у віконці лишаються
+            }
+        }, 80);
+    };
+    const linkOf = (e) => e.target.closest?.(".shop-item");
+
+    page.addEventListener("mouseover", (e) => {
+        if (touch.matches) return;
+        if (linkOf(e)) show(linkOf(e));
+        else hide();
+    });
+    page.addEventListener("mouseleave", () => { if (!touch.matches) hide(); });
+    page.addEventListener("focusin", (e) => { if (linkOf(e)?.matches(":focus-visible") && !touch.matches) show(linkOf(e)); });
+    page.addEventListener("focusout", () => { if (!touch.matches) hide(); });
+    page.addEventListener("click", (e) => {
+        if (!touch.matches || !linkOf(e)) return;
+        e.preventDefault();
+        show(linkOf(e));
+    });
+    document.addEventListener("click", (e) => { if (touch.matches && !linkOf(e) && !card.contains(e.target)) hide(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+    window.addEventListener("scroll", () => { if (!touch.matches) hide(); }, { passive: true });
+    for (const id of ["itemName", "itemKind"]) document.getElementById(id).addEventListener("input", hide);
+}
+
+const bonusesHtml = (bonuses) => `<ul class="bonuses">${bonuses.map(b =>
+    `<li><b class="${toneClass(b.title)}">${escapeHtml(b.value)}</b> ${escapeHtml(b.title)}</li>`).join("")}</ul>`;
 
 function recipeHtml(recipe) {
     const cost = recipe.recipe_cost ? `
@@ -264,8 +379,7 @@ async function itemPageHtml() {
                 ${i.builds_into.length ? panelHtml("Входить до складу", i.builds_into.map(itemRowHtml).join(""), i.builds_into.length) : ""}
             </div>
             <div class="stack">
-                ${i.bonuses.length ? panelHtml("Бонуси", `<ul class="bonuses">${i.bonuses.map(b =>
-                    `<li><b class="${toneClass(b.title)}">${escapeHtml(b.value)}</b> ${escapeHtml(b.title)}</li>`).join("")}</ul>`) : ""}
+                ${i.bonuses.length ? panelHtml("Бонуси", bonusesHtml(i.bonuses)) : ""}
                 ${i.recipes.map((r, n) => panelHtml(i.recipes.length > 1 ? `Складається з, варіант ${n + 1}` : "Складається з", recipeHtml(r))).join("")}
             </div>
         </div>`;
