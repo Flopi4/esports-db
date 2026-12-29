@@ -52,6 +52,7 @@ function formatDate(iso) {
 // ============================================================
 const teamUrl = (name) => `history.html?team=${encodeURIComponent(name)}`;
 const playerUrl = (name) => `player.html?name=${encodeURIComponent(name)}`;
+const matchUrl = (mapId) => `match.html?id=${mapId}`;
 const tournamentUrl = (name) => `tournaments.html?open=${encodeURIComponent(name)}`;
 
 // OpenDota має різні команди з однаковою назвою, у базі до них дописано номер: "NaiLong #10121935".
@@ -137,10 +138,12 @@ function dayLabel(iso) {
 
 function matchHtml(m, showEvent) {
     const side = (own, other) => own > other ? "won" : own < other ? "lost" : "";
+    // У демо-даних карт немає, тому й сторінки матчу теж
+    const tag = m.map_id ? `a href="${matchUrl(m.map_id)}" aria-label="Матч ${escapeHtml(shortName(m.team1))} – ${escapeHtml(shortName(m.team2))}, ${m.score1}:${m.score2}"` : "span";
     return `
         <div class="match${showEvent ? "" : " no-event"}">
             ${teamHtml(m.team1, m.logo1, `left ${side(m.score1, m.score2)}`)}
-            <span class="score"${m.best_of ? ` title="Серія до ${Math.floor(m.best_of / 2) + 1} перемог (Bo${m.best_of})"` : ""}>${m.score1}:${m.score2}</span>
+            <${tag} class="score"${m.best_of ? ` title="Серія до ${Math.floor(m.best_of / 2) + 1} перемог (Bo${m.best_of})"` : ""}>${m.score1}:${m.score2}</${m.map_id ? "a" : "span"}>
             ${teamHtml(m.team2, m.logo2, side(m.score2, m.score1))}
             ${showEvent ? `<span class="event">${eventHtml(m)}</span>` : ""}
         </div>
@@ -400,10 +403,15 @@ async function tournamentHtml(name) {
 // ============================================================
 const MATCHES_STEP = 25;
 
+// Результат, з якого відкривається сторінка матчу
+const resultLinkHtml = (mapId, kind, text) => mapId
+    ? `<a class="result ${kind}" href="${matchUrl(mapId)}" title="Деталі матчу">${text}</a>`
+    : `<span class="result ${kind}">${text}</span>`;
+
 const teamMatchRowHtml = (m) => `
     <tr>
         <td class="muted small">${escapeHtml(formatDate(m.date))}</td>
-        <td><span class="result ${resultOf(m.score_for, m.score_against)}">${m.score_for}:${m.score_against}</span></td>
+        <td>${resultLinkHtml(m.map_id, resultOf(m.score_for, m.score_against), `${m.score_for}:${m.score_against}`)}</td>
         <td>${teamHtml(m.opponent, m.opponent_logo)}</td>
         <td class="muted opt">${eventHtml(m)}</td>
     </tr>
@@ -722,7 +730,7 @@ function playerMapsHtml(maps) {
         <tbody>${maps.map(m => `
             <tr>
                 <td>${heroHtml(m.hero)}</td>
-                <td><span class="result ${wonClass(m.won)}">${m.won ? "В" : "П"}</span></td>
+                <td>${resultLinkHtml(m.map_id, wonClass(m.won), m.won ? "В" : "П")}</td>
                 <td class="num"><span class="win">${m.kills}</span> / <span class="loss">${m.deaths}</span> / ${m.assists}</td>
                 <td class="num opt">${m.gold_per_min ?? "–"}</td>
                 <td class="num opt">${m.xp_per_min ?? "–"}</td>
@@ -807,6 +815,261 @@ async function playerPageHtml() {
 }
 
 // ============================================================
+// Матч (match.html?id=ID карти): серія, драфт, гравці, перевага, події
+// ============================================================
+const thousands = (value) => Math.abs(value) >= 1000
+    ? `${(value / 1000).toLocaleString("uk-UA", { maximumFractionDigits: 1 })} тис.` : number(value);
+
+const imageHtml = (className, { name, img }) => img
+    ? `<img class="${className}" src="${escapeHtml(img)}" alt="${escapeHtml(name)}" title="${escapeHtml(name)}" loading="lazy">`
+    : `<span class="${className} no-image" title="${escapeHtml(name)}">?</span>`;
+
+const matchPlayerName = (p) => p.nickname || p.name || "Невідомий гравець";
+const matchPlayerHtml = (p) => p.nickname
+    ? `<a href="${playerUrl(p.nickname)}">${escapeHtml(p.nickname)}</a>` : `<span>${escapeHtml(matchPlayerName(p))}</span>`;
+const kdaHtml = (p) => `<span class="win">${p.kills}</span> / <span class="loss">${p.deaths}</span> / ${p.assists}`;
+
+const LANES = { top: "верх", mid: "центр", bot: "низ" };
+function eventText(e) {
+    const lane = e.lane ? `, ${LANES[e.lane]}` : "";
+    if (e.kind.startsWith("tower")) return `Вежа T${e.kind.slice(-1)}${lane}`;
+    return {
+        melee_rax: `Казарма ближнього бою${lane}`, range_rax: `Казарма дальнього бою${lane}`, fort: "Трон",
+        roshan: "Рошан", tormentor: "Торментор",
+        first_blood: `Перша кров: ${escapeHtml(e.hero?.name)}`,
+        fight: `Бійка ${e.kills?.join(":")}, +${thousands(e.gold)} золота`,
+    }[e.kind] ?? "";
+}
+
+function mapTabsHtml(series, current) {
+    return `<nav class="map-tabs" aria-label="Карти серії">${series.maps.map((m, i) => `
+        <a href="${matchUrl(m.map_id)}"${m === current ? ' class="active" aria-current="page"' : ""}>
+            <b>Карта ${i + 1}</b>
+            <span class="muted small">${escapeHtml(shortName(series[`team${m.winner}`]))}${m.duration ? `, ${clock(m.duration)}` : ""}</span>
+        </a>`).join("")}</nav>`;
+}
+
+function lineupHtml(players) {
+    const cards = (team) => players.filter(p => p.team === team).map(p => `
+        <div class="hero-card t${team}">
+            ${imageHtml("portrait", p.hero)}
+            <span class="kda">${kdaHtml(p)}</span>
+            <span class="gold small" title="Загальна цінність">${number(p.net_worth ?? 0)}</span>
+            <span class="nick small">${matchPlayerHtml(p)}</span>
+        </div>`).join("");
+    return `<div class="lineup"><div class="side-cards">${cards(1)}</div><span class="muted">проти</span><div class="side-cards">${cards(2)}</div></div>`;
+}
+
+function matchTableHtml(players) {
+    const cell = (value) => value == null ? "–" : number(value);
+    return `<table class="match-players">
+        <thead><tr>
+            <th>Гравець</th><th class="num">Рів.</th><th class="num" title="Вбивства / смерті / допомоги">K / D / A</th>
+            <th class="num" title="Загальна цінність: золото і предмети">Цінність</th>
+            <th class="num c1" title="Добиті кріпи / не віддані супернику">LH / DN</th>
+            <th class="num c1" title="Золото / досвід за хвилину">GPM / XPM</th>
+            <th class="num c2" title="Шкода героям">Героям</th><th class="num c3" title="Шкода вежам">Вежам</th>
+            <th class="num c3" title="Лікування">Лікув.</th><th class="items">Предмети</th>
+        </tr></thead>
+        <tbody>${players.map(p => `
+            <tr>
+                <td><div class="who">${imageHtml("hero", p.hero)}<div>${matchPlayerHtml(p)}<br><span class="muted small">${escapeHtml(p.hero.name)}</span></div></div></td>
+                <td class="num">${p.level ?? "–"}</td>
+                <td class="num">${kdaHtml(p)}</td>
+                <td class="num gold">${cell(p.net_worth)}</td>
+                <td class="num c1">${cell(p.last_hits)} / ${cell(p.denies)}</td>
+                <td class="num c1">${cell(p.gold_per_min)} / ${cell(p.xp_per_min)}</td>
+                <td class="num c2">${cell(p.hero_damage)}</td>
+                <td class="num c3">${cell(p.tower_damage)}</td>
+                <td class="num c3">${cell(p.hero_healing)}</td>
+                <td class="items"><div>${p.items.map(i => imageHtml("item", i)).join("")}${p.neutral ? imageHtml("item neutral", p.neutral) : ""}</div></td>
+            </tr>`).join("")}
+        </tbody></table>`;
+}
+
+function draftHtml(draft, series) {
+    const heroes = (team, pick) => draft.map((d, i) => ({ ...d, order: i + 1 }))
+        .filter(d => d.team === team && d.pick === pick)
+        .map(d => `<span class="${pick ? "pick" : "ban"}">${imageHtml("hero", d.hero)}<i>${d.order}</i></span>`).join("");
+    return [1, 2].map(team => `
+        <div class="draft-team">
+            <b class="team-key t${team}">${escapeHtml(shortName(series[`team${team}`]))}</b>
+            <div class="draft-row"><span class="muted small">Вибір</span><div>${heroes(team, true)}</div></div>
+            <div class="draft-row"><span class="muted small">Заборони</span><div>${heroes(team, false)}</div></div>
+        </div>`).join("") + '<p class="muted small draft-note">Число показує, яким за рахунком героя вибрали або заборонили.</p>';
+}
+
+const eventsHtml = (events, series) => `<ol class="events">${events.map(e => `
+    <li><span class="muted">${clock(Math.max(0, e.time))}</span><i class="t${e.team}"></i><span>${eventText(e)}</span>
+        <span class="muted small">${escapeHtml(shortName(series[`team${e.team}`]))}</span></li>`).join("")}</ol>`;
+
+let advantage = null;   // дані графіка для setupAdvantageChart
+
+function advantageHtml(map, series) {
+    advantage = { gold: map.gold, xp: map.xp, names: [shortName(series.team1), shortName(series.team2)] };
+    // Ті самі значення таблицею: для клавіатури, читача з екрана й точних чисел
+    const minutes = map.gold.map((_, i) => i).filter(i => i % 5 === 0 || i === map.gold.length - 1);
+    const lead = (value) => value === 0 || value == null ? "порівну"
+        : `<i class="key t${value > 0 ? 1 : 2}"></i>${escapeHtml(advantage.names[value > 0 ? 0 : 1])} +${number(Math.abs(value))}`;
+    return `<div class="panel-body">
+        <div class="legend small"><span><i class="key t1"></i>попереду ${escapeHtml(advantage.names[0])}</span>
+            <span><i class="key t2"></i>попереду ${escapeHtml(advantage.names[1])}</span></div>
+        <div class="chart" id="advantageChart"></div>
+        <details class="small"><summary>Показати таблицею</summary>
+            <table><thead><tr><th>Хвилина</th><th>Золото</th><th>Досвід</th></tr></thead>
+            <tbody>${minutes.map(i => `<tr><td>${i}</td><td>${lead(map.gold[i])}</td><td>${lead(map.xp[i])}</td></tr>`).join("")}</tbody></table>
+        </details></div>`;
+}
+
+// Крок сітки: 1, 2 або 5 із нулями, щоб підписи були круглими
+function niceStep(max) {
+    const power = 10 ** Math.floor(Math.log10(max));
+    return [1, 2, 5, 10].map(n => n * power).find(step => step * 2 >= max);
+}
+
+function setupAdvantageChart() {
+    const box = document.getElementById("advantageChart");
+    if (!box) return;
+    let kind = "gold", selected = null, width = 0;
+
+    const draw = () => {
+        const values = advantage[kind];
+        const height = 240, left = 58, right = 10, top = 10, bottom = 24;
+        const step = niceStep(Math.max(1000, ...values.map(Math.abs)));
+        const max = Math.max(1000, ...values.map(Math.abs)) > step ? 2 * step : step;
+        const last = Math.max(1, values.length - 1);
+        const x = (i) => left + i / last * (width - left - right);
+        const y = (v) => top + (max - v) / (2 * max) * (height - top - bottom);
+        const line = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" L");
+        const area = `M${x(0)},${y(0)} L${line} L${x(values.length - 1)},${y(0)} Z`;
+        const ticks = []; for (let v = -max; v <= max; v += max / 2) ticks.push(v);
+        const every = width < 420 ? 10 : 5;
+        const minutes = values.map((_, i) => i).filter(i => i % every === 0);
+        box.innerHTML = `
+            <svg width="${width}" height="${height}" tabindex="0" role="img"
+                 aria-label="Перевага за ${kind === "gold" ? "золотом" : "досвідом"} по хвилинах. Стрілки ліворуч і праворуч показують значення">
+                <clipPath id="ahead1"><rect x="0" y="0" width="${width}" height="${y(0)}"/></clipPath>
+                <clipPath id="ahead2"><rect x="0" y="${y(0)}" width="${width}" height="${height}"/></clipPath>
+                ${ticks.map(v => `<line class="${v ? "grid" : "zero"}" x1="${left}" x2="${width - right}" y1="${y(v)}" y2="${y(v)}"/>
+                    <text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${v ? thousands(Math.abs(v)) : 0}</text>`).join("")}
+                ${minutes.map(i => `<text x="${x(i)}" y="${height - 6}" text-anchor="middle">${i}:00</text>`).join("")}
+                ${[1, 2].map(t => `<g clip-path="url(#ahead${t})" class="t${t}"><path class="area" d="${area}"/><path class="line" d="M${line}"/></g>`).join("")}
+                <g class="cursor" hidden><line y1="${top}" y2="${height - bottom}"/><circle r="5"/></g>
+            </svg><div class="chart-tip" role="status" hidden><b></b><span></span></div>`;
+
+        const svg = box.querySelector("svg"), cursor = box.querySelector(".cursor"), tip = box.querySelector(".chart-tip");
+        const show = (i) => {
+            selected = i;
+            cursor.toggleAttribute("hidden", i === null);
+            tip.hidden = i === null;
+            if (i === null) return;
+            const value = values[i];
+            const px = x(i);
+            cursor.setAttribute("class", `cursor t${value >= 0 ? 1 : 2}`);
+            cursor.querySelector("line").setAttribute("x1", px);
+            cursor.querySelector("line").setAttribute("x2", px);
+            cursor.querySelector("circle").setAttribute("cx", px);
+            cursor.querySelector("circle").setAttribute("cy", y(value));
+            tip.querySelector("b").textContent = value ? `+${number(Math.abs(value))}` : "Порівну";
+            tip.querySelector("span").textContent = `${value ? `${advantage.names[value > 0 ? 0 : 1]}, ` : ""}${i}:00`;
+            const half = tip.offsetWidth / 2;
+            tip.style.left = `${Math.min(Math.max(px, half), width - half)}px`;
+        };
+        svg.onpointermove = svg.onpointerdown = (e) => {
+            const at = e.clientX - svg.getBoundingClientRect().left;
+            show(Math.min(values.length - 1, Math.max(0, Math.round((at - left) / (width - left - right) * last))));
+        };
+        svg.onpointerleave = svg.onblur = () => show(null);
+        svg.onkeydown = (e) => {
+            const move = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+            if (!move) return;
+            e.preventDefault();
+            show(selected === null ? values.length - 1 : Math.min(values.length - 1, Math.max(0, selected + move)));
+        };
+    };
+
+    for (const button of document.querySelectorAll("[data-advantage]")) {
+        button.onclick = () => {
+            kind = button.dataset.advantage;
+            for (const other of document.querySelectorAll("[data-advantage]")) {
+                other.setAttribute("aria-pressed", String(other === button));
+            }
+            draw();
+        };
+    }
+    new ResizeObserver(() => {
+        if (box.clientWidth === width) return;
+        width = box.clientWidth;
+        draw();
+    }).observe(box);
+}
+
+function mapHtml(map, series) {
+    const name = (team) => escapeHtml(shortName(series[`team${team}`]));
+    const side = (team) => `${map.radiant === team ? "Radiant" : "Dire"}${map.winner === team ? ' · <span class="win">перемога</span>' : ""}`;
+    const players = [...map.players].sort((a, b) => (b.net_worth ?? 0) - (a.net_worth ?? 0));
+    const table = (team) => panelHtml(`<span class="team-key t${team}">${name(team)}</span>`,
+        matchTableHtml(players.filter(p => p.team === team)), `<span class="muted">${side(team)}</span>`);
+    const toggle = `<span class="toggle"><button type="button" data-advantage="gold" aria-pressed="true">Золото</button>`
+        + `<button type="button" data-advantage="xp" aria-pressed="false">Досвід</button></span>`;
+    const chart = map.gold.length > 1;
+    const analysis = chart || map.events.length ? `
+        <div class="layout">
+            ${chart ? panelHtml("Перевага", advantageHtml(map, series), toggle) : ""}
+            ${map.events.length ? panelHtml("Події", eventsHtml(map.events, series)) : ""}
+        </div>` : "";
+    return `
+        <section class="panel">
+            <div class="map-score">
+                <div><b class="team-key t1">${name(1)}</b><span class="muted small">${side(1)}</span></div>
+                <div class="kills"><b>${map.kills[0]}</b><span class="muted small">вбивства<br>${clock(map.duration)}</span><b>${map.kills[1]}</b></div>
+                <div><b class="team-key t2">${name(2)}</b><span class="muted small">${side(2)}</span></div>
+            </div>
+            ${lineupHtml(players)}
+        </section>
+        ${map.parsed ? "" : `<p class="message panel">OpenDota ще не обробила запис цієї гри, тому графіка переваги й подій немає. Зазвичай вони з'являються пізніше.</p>`}
+        ${analysis}
+        ${table(1)}${table(2)}
+        ${map.draft.length ? panelHtml("Драфт", draftHtml(map.draft, series)) : ""}`;
+}
+
+async function matchPageHtml() {
+    const id = new URLSearchParams(window.location.search).get("id");
+    const missing = messageHtml('Такого матчу немає. <a class="link" href="matches.html">Усі матчі</a>');
+    if (!/^\d{1,18}$/.test(id ?? "")) return missing;
+
+    let series;
+    // Обидва запити одразу, щоб не чекати двічі. Без деталей показуємо хоча б рахунок
+    const details = apiGet(`/maps/${id}/details`).catch(() => null);
+    try {
+        series = await apiGet(`/maps/${id}`);
+    } catch (error) {
+        if (error.message !== "API 404") throw error;
+        return missing;
+    }
+    const current = series.maps.find(m => String(m.map_id) === id);
+    const names = [shortName(series.team1), shortName(series.team2)];
+    document.title = `${names.join(" – ")} | DOTABASE`;
+
+    const map = await details;
+    const started = new Date(current.started_at * 1000).toLocaleString("uk-UA", { dateStyle: "long", timeStyle: "short" });
+    const winner = resultOf(series.score1, series.score2);
+    return `
+        <p class="crumbs"><a class="link" href="matches.html">Матчі</a> / ${eventHtml(series)}</p>
+        <div class="series">
+            <h1 class="sr-only">${escapeHtml(names.join(" – "))}</h1>
+            <a class="series-team${winner === "L" ? " lost" : ""}" href="${teamUrl(series.team1)}">${logoHtml(series.team1, series.logo1, "big")}<b>${escapeHtml(names[0])}</b></a>
+            <div class="series-score"><b>${series.score1} : ${series.score2}</b>
+                <span class="muted small">${series.best_of ? `Bo${series.best_of} · ` : ""}${escapeHtml(started)}</span></div>
+            <a class="series-team${winner === "W" ? " lost" : ""}" href="${teamUrl(series.team2)}">${logoHtml(series.team2, series.logo2, "big")}<b>${escapeHtml(names[1])}</b></a>
+        </div>
+        ${mapTabsHtml(series, current)}
+        <div class="stack">${map ? mapHtml(map, series)
+            : '<p class="message panel">OpenDota зараз не віддає деталі цієї карти. Спробуйте оновити сторінку за хвилину.</p>'}</div>
+    `;
+}
+
+// ============================================================
 // Запуск: кожна сторінка має лише свої контейнери
 // ============================================================
 document.addEventListener("DOMContentLoaded", () => {
@@ -824,6 +1087,7 @@ document.addEventListener("DOMContentLoaded", () => {
     fillPage("tournamentsPage", tournamentsHtml);
     fillPage("teamPage", teamPageHtml);
     fillPage("playerPage", playerPageHtml);
+    fillPage("matchPage", matchPageHtml).then(setupAdvantageChart);
     fillPage("profilePage", profilePageHtml);
 });
 

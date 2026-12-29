@@ -216,8 +216,11 @@ FROM team_results
 WHERE team_id = :team_id
 """
 
-_MATCHES_SQL = """
-SELECT r.played_on, r.tournament, m.tournament_id, m.best_of,
+# Перша карта серії: за нею відкривається сторінка матчу. На відміну від id матчу, вона однакова в усіх базах
+_FIRST_MAP = "(SELECT MIN(mm.map_id) FROM match_maps mm WHERE mm.match_id = m.id) AS map_id"
+
+_MATCHES_SQL = f"""
+SELECT r.played_on, r.tournament, m.tournament_id, m.best_of, {_FIRST_MAP},
        t.name AS opponent, t.logo_url AS opponent_logo, r.score_for, r.score_against
 FROM team_results r
 JOIN matches m ON m.id = r.match_id
@@ -239,6 +242,7 @@ def _matches(conn: Database, team_id: int) -> list[dict]:
             "tournament": r["tournament"],
             "has_page": r["tournament_id"] is not None,  # у демо-даних матчі не прив'язані до турнірів
             "best_of": r["best_of"],
+            "map_id": r["map_id"],
             "opponent": r["opponent"],
             "opponent_logo": r["opponent_logo"],
             "score_for": r["score_for"],
@@ -273,7 +277,7 @@ def _matches_list(conn: Database, where: str, params: dict, limit: int, offset: 
     rows = conn.fetchall(
         f"""
         SELECT m.played_on, m.tournament, m.tournament_id, a.name AS team1, b.name AS team2,
-               a.logo_url AS logo1, b.logo_url AS logo2, m.score1, m.score2, m.best_of
+               a.logo_url AS logo1, b.logo_url AS logo2, m.score1, m.score2, m.best_of, {_FIRST_MAP}
         FROM matches m
         JOIN teams a ON a.id = m.team1_id
         JOIN teams b ON b.id = m.team2_id
@@ -487,6 +491,61 @@ def map_details(map_ids: list[int]) -> dict[int, dict]:
         return {r["map_id"]: r for r in rows}
     finally:
         conn.close()
+
+
+def get_series(map_id: int) -> dict | None:
+    """Матч, до якого належить карта, з усіма картами серії. winner: 1 або 2, номер команди."""
+    conn = connect()
+    try:
+        match = conn.fetchone(
+            "SELECT m.id, m.played_on, m.started_at, m.tournament, m.tournament_id, m.best_of, m.score1, m.score2, "
+            "m.team1_id, a.name AS team1, b.name AS team2, a.logo_url AS logo1, b.logo_url AS logo2 "
+            "FROM match_maps mm JOIN matches m ON m.id = mm.match_id "
+            "JOIN teams a ON a.id = m.team1_id JOIN teams b ON b.id = m.team2_id WHERE mm.map_id = :id",
+            {"id": map_id},
+        )
+        if match is None:
+            return None
+        team1 = match.pop("team1_id")
+        maps = conn.fetchall(
+            "SELECT map_id, winner_team_id, started_at, duration FROM match_maps "
+            "WHERE match_id = :id ORDER BY started_at, map_id", {"id": match.pop("id")}
+        )
+        return {
+            "date": str(match.pop("played_on")), "has_page": match.pop("tournament_id") is not None, **match,
+            "maps": [{"winner": 1 if m.pop("winner_team_id") == team1 else 2, **m} for m in maps],
+        }
+    finally:
+        conn.close()
+
+
+def player_nicknames(account_ids: list[int]) -> dict[int, str]:
+    """Ніки гравців, які є в базі, за їхніми ID в OpenDota."""
+    if not account_ids:
+        return {}
+    conn = connect()
+    try:
+        rows = conn.fetchall(
+            "SELECT account_id, nickname FROM players "
+            f"WHERE account_id IN ({', '.join(str(int(i)) for i in account_ids)})"
+        )
+        return {r["account_id"]: r["nickname"] for r in rows}
+    finally:
+        conn.close()
+
+
+def load_map(map_id: int) -> dict | None:
+    """Збережені деталі карти (JSON) і час, коли їх завантажено."""
+    conn = connect()
+    try:
+        return conn.fetchone("SELECT loaded_at, data FROM map_details WHERE map_id = :id", {"id": map_id})
+    finally:
+        conn.close()
+
+
+def save_map(map_id: int, data: str) -> None:
+    _run("REPLACE INTO map_details (map_id, loaded_at, data) VALUES (:id, :now, :data)",
+         {"id": map_id, "now": int(time.time()), "data": data})
 
 
 def ranking(min_matches: int = 3) -> list[dict]:

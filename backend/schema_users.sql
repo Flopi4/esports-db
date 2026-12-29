@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS favorite_players (
     FOREIGN KEY (steam_id) REFERENCES users (steam_id) ON DELETE CASCADE
 ) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
 
+-- Деталі зіграних карт з OpenDota у вигляді JSON, щоб не завантажувати їх щоразу.
+-- Таблиця тут, а не поруч із матчами, бо перестворення матчів не має її стирати
+CREATE TABLE IF NOT EXISTS map_details (
+    map_id      BIGINT NOT NULL PRIMARY KEY,
+    loaded_at   BIGINT NOT NULL,
+    data        MEDIUMTEXT NOT NULL
+) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
+
 -- Повідомлення з форми контактів
 CREATE TABLE IF NOT EXISTS messages (
     id          INTEGER NOT NULL /*! AUTO_INCREMENT */ PRIMARY KEY,

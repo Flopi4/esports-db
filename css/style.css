@@ -587,3 +587,169 @@ textarea { resize: vertical; }
     .player-maps th, .player-maps td { padding: 8px 4px; }
     .player-maps .hero { display: none; }
 }
+
+/* ============================================================
+   Сторінка матчу
+   ============================================================ */
+:root {
+    --team1: #3987e5;         /* команди на графіку: пара, яку розрізняють і люди з дальтонізмом */
+    --team2: #c98500;
+}
+.t1 { --team: var(--team1); }
+.t2 { --team: var(--team2); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Весь рядок матчу відкриває його сторінку, а посилання на команди й турнір лишаються окремими */
+.match { position: relative; }
+a.score::after { content: ""; position: absolute; inset: 0; }
+.match .team, .match .event a { position: relative; z-index: 1; }
+.match .team { width: fit-content; max-width: 100%; }
+.match .team.left { justify-self: end; }
+.match:hover a.score { background: var(--accent); color: #fff; }
+a.result:hover { outline: 1px solid currentColor; }
+a.result.W:hover { color: var(--win); }
+a.result.L:hover { color: var(--loss); }
+
+.series {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 14px;
+    padding: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
+.series-team { display: flex; align-items: center; gap: 14px; min-width: 0; font-size: 20px; }
+.series-team:first-of-type { flex-direction: row-reverse; text-align: right; }
+.series-team.lost b { color: var(--text-gray); }
+.series-score { text-align: center; }
+.series-score b { display: block; font-size: 32px; line-height: 1.2; white-space: nowrap; }
+
+.map-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.map-tabs a {
+    display: grid;
+    padding: 7px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
+.map-tabs a:hover { background: var(--hover); color: inherit; }
+.map-tabs a.active { background: var(--surface-2); border-color: var(--accent); }
+
+.team-key { display: inline-flex; align-items: center; gap: 8px; }
+.team-key::before { content: ""; flex: none; width: 4px; height: 1em; border-radius: 2px; background: var(--team); }
+
+.map-score {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    padding: 10px 14px;
+    background: var(--surface-2);
+}
+.map-score > div { display: grid; justify-items: start; }
+.map-score > div:first-child { justify-items: end; text-align: right; }
+.map-score .kills { display: flex; align-items: center; gap: 14px; text-align: center; }
+.map-score .kills b { font-size: 24px; font-variant-numeric: tabular-nums; }
+
+.lineup { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; padding: 14px; }
+.side-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.hero-card {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding-bottom: 8px;
+    overflow: hidden;
+    background: var(--surface-2);
+    border-top: 3px solid var(--team);
+    border-radius: 5px;
+    font-variant-numeric: tabular-nums;
+}
+.hero-card .portrait { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: 3px; }
+.hero-card .kda { white-space: nowrap; }
+.hero-card .nick { max-width: 100%; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.no-image { display: inline-flex; align-items: center; justify-content: center; background: var(--line); color: var(--text-gray); }
+
+.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.toggle button { padding: 4px 12px; background: none; border: none; color: var(--text-gray); font: inherit; cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--line); color: var(--text); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; color: var(--text-gray); }
+.key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--team); }
+.chart { position: relative; height: 240px; }
+.chart svg { display: block; touch-action: pan-y; }
+.chart text { fill: var(--text-gray); font-size: 11px; }
+.chart .grid { stroke: var(--line); }
+.chart .zero { stroke: var(--text-gray); }
+.chart .area { fill: var(--team); opacity: 0.2; }
+.chart .line { fill: none; stroke: var(--team); stroke-width: 2; stroke-linejoin: round; }
+.chart .cursor[hidden] { display: none; }
+.chart .cursor line { stroke: var(--text-gray); }
+.chart .cursor circle { fill: var(--team); stroke: var(--surface); stroke-width: 2; }
+.chart-tip {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    padding: 5px 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.chart-tip b { margin-right: 8px; }
+.chart-tip span { color: var(--text-gray); font-size: 12px; }
+.panel-body details { margin-top: 8px; }
+.panel-body summary { width: fit-content; color: var(--accent-2); cursor: pointer; }
+.panel-body details table { margin-top: 8px; }
+
+.events { margin: 0; padding: 0; list-style: none; max-height: 326px; overflow-y: auto; }
+.events li { display: grid; grid-template-columns: 42px 8px minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 8px; padding: 6px 14px; }
+.events li + li { border-top: 1px solid var(--line); }
+.events i { width: 8px; height: 8px; border-radius: 2px; background: var(--team); }
+.events li > :last-child { max-width: 110px; text-align: right; }
+
+.panel:has(.match-players) { container-type: inline-size; }
+.match-players th, .match-players td { padding: 7px 10px; }
+.match-players .who { display: flex; align-items: center; gap: 10px; }
+.match-players .items > div { display: flex; gap: 3px; }
+.item { width: 34px; height: 25px; object-fit: cover; border-radius: 3px; }
+.item.neutral { width: 25px; margin-left: 5px; border-radius: 50%; }
+@container (max-width: 1080px) { .match-players .c3 { display: none; } }
+@container (max-width: 860px) { .match-players .c2 { display: none; } }
+@container (max-width: 800px) {
+    /* Предмети переходять під гравця */
+    .match-players .c1, .match-players th.items { display: none; }
+    .match-players thead tr, .match-players tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) 34px 84px 62px; align-items: center; }
+    .match-players th, .match-players td { padding: 6px 4px; }
+    .match-players :is(th, td):first-child { padding-left: 10px; overflow-wrap: anywhere; }
+    .match-players :is(th, td):nth-child(4) { padding-right: 10px; }
+    .match-players td.items { grid-column: 1 / -1; padding: 0 10px 8px; }
+}
+
+.draft-team { padding: 12px 14px 4px; }
+.draft-team + .draft-team { border-top: 1px solid var(--line); }
+.draft-row { display: grid; grid-template-columns: 66px minmax(0, 1fr); align-items: center; gap: 8px; margin: 8px 0; }
+.draft-row > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.draft-row .pick, .draft-row .ban { display: grid; justify-items: center; }
+.draft-row i { color: var(--text-gray); font: 11px/1.4 'Segoe UI', Roboto, sans-serif; }
+.pick .hero { width: 64px; height: 36px; }
+.ban .hero { filter: grayscale(1); opacity: 0.55; }
+.draft-note { padding: 0 14px 12px; }
+
+@media (max-width: 1000px) {
+    .lineup { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; padding: 10px; }
+    .side-cards { width: 100%; gap: 5px; }
+}
+@media (max-width: 640px) {
+    .series { gap: 8px; padding: 12px 8px; }
+    .series-team, .series-team:first-of-type { flex-direction: column; gap: 6px; font-size: 14px; text-align: center; overflow-wrap: anywhere; }
+    .series-score b { font-size: 24px; }
+    .series-score span { display: block; max-width: 120px; }
+    .map-tabs a { flex: 1; padding: 7px 10px; }
+    .map-score, .map-score .kills { gap: 8px; }
+    .hero-card .kda { font-size: 11px; }
+    .pick .hero { width: 50px; height: 28px; }
+}

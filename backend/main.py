@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 import auth
 import db
+import maps
 import messages
 import players as players_api
 import user_profile
@@ -51,7 +52,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="DOTABASE API",
     description="API для сайту DOTABASE: команди, гравці, матчі, рейтинг, турніри, пошук, профіль.",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
 )
 
@@ -68,6 +69,7 @@ app.include_router(auth.router)
 app.include_router(user_profile.router)
 app.include_router(messages.router)
 app.include_router(players_api.router)
+app.include_router(maps.router)
 
 
 @app.get("/api/health", summary="Перевірка, що API працює")
