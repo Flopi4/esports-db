@@ -7,11 +7,13 @@
 Усі SQL-запити зібрані в цьому файлі. Вони написані з іменованими параметрами (:name),
 а обгортка Database сама підлаштовує їх під конкретний драйвер.
 """
+import functools
 import os
 import re
 import sqlite3
 import ssl
 import time
+from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -49,6 +51,26 @@ _DROP_ORDER = ["sync_state", "bracket_matches", "prize_places", "match_maps", "m
                "players", "teams", "schema_version"]
 
 _NAMED_PARAM = re.compile(r":(\w+)")
+
+REMEMBER_FOR = 300      # секунд. Матчі змінює лише оновлення з OpenDota, після нього пам'ять очищується одразу
+_remembered: dict[tuple, tuple[float, object]] = {}
+
+
+def remembered(function):
+    """Тримає відповідь у пам'яті: ці списки однакові для всіх відвідувачів, а до хмарної бази щоразу йти довго."""
+    @functools.wraps(function)
+    def wrapper(*args):
+        key = (function.__name__, *args)
+        saved = _remembered.get(key)
+        if saved is None or time.time() - saved[0] > REMEMBER_FOR:
+            saved = _remembered[key] = (time.time(), function(*args))
+        return saved[1]
+    return wrapper
+
+
+def forget() -> None:
+    """Очищує пам'ять, коли дані в базі змінилися."""
+    _remembered.clear()
 
 
 class Database:
@@ -125,7 +147,8 @@ def connect() -> Database:
         tls = ssl.create_default_context() if os.getenv("MYSQL_SSL") == "1" else None
         try:
             conn = pymysql.connect(
-                **settings, ssl=tls, charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor
+                **settings, ssl=tls, charset="utf8mb4", cursorclass=pymysql.cursors.DictCursor,
+                connect_timeout=10, read_timeout=60, write_timeout=60,  # без них завислий зв'язок чекав би вічно
             )
         except pymysql.err.OperationalError as error:
             raise RuntimeError(
@@ -207,13 +230,21 @@ def _init_matches(force: bool) -> None:
 
 # ---------------------------------------------------------------- команди та гравці
 
-_STATS_SQL = """
+# Серію не дограно: вона ще триває, або в OpenDota бракує її карт. Такий матч видно в списках, але це
+# ні перемога, ні нічия. У демо-даних best_of порожній, там усі матчі зіграно до кінця
+_UNFINISHED = ("(COALESCE(m.best_of, 0) > m.score1 + m.score2 "
+               "AND m.best_of >= 2 * m.score1 AND m.best_of >= 2 * m.score2)")
+_FINISHED = f"CASE WHEN {_UNFINISHED} THEN 0 ELSE 1 END AS finished"
+# Чим матч закінчився для команди: W перемога, L поразка, D нічия, NULL не дограно
+_OUTCOME = f"""CASE WHEN {_UNFINISHED} THEN NULL WHEN r.score_for > r.score_against THEN 'W'
+                    WHEN r.score_for < r.score_against THEN 'L' ELSE 'D' END AS outcome"""
+
+_STATS_SQL = f"""
 SELECT COUNT(*) AS total,
-       COALESCE(SUM(CASE WHEN score_for >  score_against THEN 1 ELSE 0 END), 0) AS wins,
-       COALESCE(SUM(CASE WHEN score_for <  score_against THEN 1 ELSE 0 END), 0) AS losses,
-       COALESCE(SUM(CASE WHEN score_for =  score_against THEN 1 ELSE 0 END), 0) AS draws
-FROM team_results
-WHERE team_id = :team_id
+       COALESCE(SUM(CASE WHEN outcome = 'W' THEN 1 ELSE 0 END), 0) AS wins,
+       COALESCE(SUM(CASE WHEN outcome = 'L' THEN 1 ELSE 0 END), 0) AS losses,
+       COALESCE(SUM(CASE WHEN outcome = 'D' THEN 1 ELSE 0 END), 0) AS draws
+FROM (SELECT {_OUTCOME} FROM team_results r JOIN matches m ON m.id = r.match_id WHERE r.team_id = :team_id) x
 """
 
 # Перша карта серії: за нею відкривається сторінка матчу. На відміну від id матчу, вона однакова в усіх базах
@@ -221,7 +252,7 @@ _FIRST_MAP = "(SELECT MIN(mm.map_id) FROM match_maps mm WHERE mm.match_id = m.id
 
 _MATCHES_SQL = f"""
 SELECT r.played_on, r.tournament, m.tournament_id, m.best_of, {_FIRST_MAP},
-       t.name AS opponent, t.logo_url AS opponent_logo, r.score_for, r.score_against
+       t.name AS opponent, t.logo_url AS opponent_logo, r.score_for, r.score_against, {_OUTCOME}
 FROM team_results r
 JOIN matches m ON m.id = r.match_id
 JOIN teams t ON t.id = r.opponent_id
@@ -248,21 +279,9 @@ def _matches(conn: Database, team_id: int) -> list[dict]:
             "score_for": r["score_for"],
             "score_against": r["score_against"],
             "result": f'{r["score_for"]}:{r["score_against"]}',
+            "outcome": r["outcome"],
         }
         for r in conn.fetchall(_MATCHES_SQL, {"team_id": team_id})
-    ]
-
-
-def _form(conn: Database, team_id: int, limit: int = 5) -> list[str]:
-    """Результати останніх матчів, найновіший перший: W перемога, L поразка, D нічия."""
-    rows = conn.fetchall(
-        "SELECT score_for, score_against FROM team_results WHERE team_id = :id "
-        "ORDER BY played_on DESC, started_at DESC, match_id DESC LIMIT :limit",
-        {"id": team_id, "limit": limit},
-    )
-    return [
-        "W" if r["score_for"] > r["score_against"] else "L" if r["score_for"] < r["score_against"] else "D"
-        for r in rows
     ]
 
 
@@ -277,7 +296,7 @@ def _matches_list(conn: Database, where: str, params: dict, limit: int, offset: 
     rows = conn.fetchall(
         f"""
         SELECT m.played_on, m.tournament, m.tournament_id, a.name AS team1, b.name AS team2,
-               a.logo_url AS logo1, b.logo_url AS logo2, m.score1, m.score2, m.best_of, {_FIRST_MAP}
+               a.logo_url AS logo1, b.logo_url AS logo2, m.score1, m.score2, m.best_of, {_FINISHED}, {_FIRST_MAP}
         FROM matches m
         JOIN teams a ON a.id = m.team1_id
         JOIN teams b ON b.id = m.team2_id
@@ -288,10 +307,12 @@ def _matches_list(conn: Database, where: str, params: dict, limit: int, offset: 
         {**params, "limit": limit, "offset": offset},
     )
     return [
-        {"date": str(r.pop("played_on")), "has_page": r.pop("tournament_id") is not None, **r} for r in rows
+        {"date": str(r.pop("played_on")), "has_page": r.pop("tournament_id") is not None,
+         **r, "finished": bool(r["finished"])} for r in rows
     ]
 
 
+@remembered
 def recent_matches(limit: int = 6) -> list[dict]:
     """Останні матчі, у яких грала хоча б одна провідна команда."""
     conn = connect()
@@ -334,6 +355,7 @@ def find_matches(
             "loss": "((m.team1_id = :team AND m.score1 < m.score2) OR (m.team2_id = :team AND m.score2 < m.score1))",
             "draw": "(m.score1 = m.score2)",
         }
+        outcomes = {key: f"({condition} AND NOT {_UNFINISHED})" for key, condition in outcomes.items()}
         if result:
             where.append(outcomes[result])
         counts = "COUNT(*) AS total"
@@ -354,6 +376,7 @@ def find_matches(
         conn.close()
 
 
+@remembered
 def status() -> dict:
     """Звідки дані, коли їх востаннє оновлено (Unix-час) і скільки всього в базі."""
     conn = connect()
@@ -368,6 +391,7 @@ def status() -> dict:
         conn.close()
 
 
+@remembered
 def list_entities() -> list[str]:
     """Назви всіх команд, потім нікнейми всіх гравців (для пошуку)."""
     conn = connect()
@@ -417,19 +441,35 @@ def entity_matches(name: str) -> dict | None:
         conn.close()
 
 
+@remembered
 def list_teams() -> list[dict]:
+    """Провідні команди: рейтинг, перемоги й поразки, form: останні п'ять результатів, найновіший перший."""
     conn = connect()
     try:
         teams = conn.fetchall(
             "SELECT id, name, region, status, logo_url, rating FROM teams "
             "WHERE featured = 1 ORDER BY COALESCE(rating, 0) DESC, id"
         )
-        return [
-            {**{k: v for k, v in t.items() if k != "id"}, **_stats(conn, t["id"]), "form": _form(conn, t["id"])}
-            for t in teams
-        ]
+        # Матчі всіх команд одним запитом: з окремими на кожну їх було б сорок
+        outcomes = defaultdict(list)
+        for r in conn.fetchall(
+            f"SELECT r.team_id, {_OUTCOME} FROM team_results r JOIN matches m ON m.id = r.match_id "
+            "JOIN teams t ON t.id = r.team_id WHERE t.featured = 1 "
+            "ORDER BY r.played_on DESC, r.started_at DESC, r.match_id DESC"
+        ):
+            outcomes[r["team_id"]].append(r["outcome"])
     finally:
         conn.close()
+
+    found = []
+    for t in teams:
+        played = outcomes[t.pop("id")]
+        found.append({
+            **t, "total": len(played),
+            "wins": played.count("W"), "losses": played.count("L"), "draws": played.count("D"),
+            "form": [outcome for outcome in played if outcome][:5],
+        })
+    return found
 
 
 def get_team(name: str) -> dict | None:
@@ -446,6 +486,7 @@ def get_team(name: str) -> dict | None:
         conn.close()
 
 
+@remembered
 def list_players() -> list[dict]:
     conn = connect()
     try:
@@ -499,7 +540,7 @@ def get_series(map_id: int) -> dict | None:
     try:
         match = conn.fetchone(
             "SELECT m.id, m.played_on, m.started_at, m.tournament, m.tournament_id, m.best_of, m.score1, m.score2, "
-            "m.team1_id, a.name AS team1, b.name AS team2, a.logo_url AS logo1, b.logo_url AS logo2 "
+            f"{_FINISHED}, m.team1_id, a.name AS team1, b.name AS team2, a.logo_url AS logo1, b.logo_url AS logo2 "
             "FROM match_maps mm JOIN matches m ON m.id = mm.match_id "
             "JOIN teams a ON a.id = m.team1_id JOIN teams b ON b.id = m.team2_id WHERE mm.map_id = :id",
             {"id": map_id},
@@ -512,7 +553,8 @@ def get_series(map_id: int) -> dict | None:
             "WHERE match_id = :id ORDER BY started_at, map_id", {"id": match.pop("id")}
         )
         return {
-            "date": str(match.pop("played_on")), "has_page": match.pop("tournament_id") is not None, **match,
+            "date": str(match.pop("played_on")), "has_page": match.pop("tournament_id") is not None,
+            **match, "finished": bool(match["finished"]),
             "maps": [{"winner": 1 if m.pop("winner_team_id") == team1 else 2, **m} for m in maps],
         }
     finally:
@@ -567,19 +609,20 @@ def ranking(min_matches: int = 3) -> list[dict]:
     conn = connect()
     try:
         rows = conn.fetchall(
-            """
-            SELECT t.name,
-                   COUNT(*) AS played,
-                   SUM(CASE WHEN r.score_for >  r.score_against THEN 1 ELSE 0 END) AS wins,
-                   SUM(CASE WHEN r.score_for <  r.score_against THEN 1 ELSE 0 END) AS losses,
-                   ROUND(100.0 * SUM(CASE WHEN r.score_for > r.score_against THEN 1 ELSE 0 END)
-                         / COUNT(*), 1) AS winrate
-            FROM team_results r
-            JOIN teams t ON t.id = r.team_id
-            WHERE t.featured = 1
-            GROUP BY t.id, t.name
-            HAVING COUNT(*) >= :min_matches
-            ORDER BY winrate DESC, played DESC, t.name
+            f"""
+            SELECT name,
+                   COUNT(outcome) AS played,
+                   SUM(CASE WHEN outcome = 'W' THEN 1 ELSE 0 END) AS wins,
+                   SUM(CASE WHEN outcome = 'L' THEN 1 ELSE 0 END) AS losses,
+                   ROUND(100.0 * SUM(CASE WHEN outcome = 'W' THEN 1 ELSE 0 END) / COUNT(outcome), 1) AS winrate
+            FROM (SELECT t.id, t.name, {_OUTCOME}
+                  FROM team_results r
+                  JOIN matches m ON m.id = r.match_id
+                  JOIN teams t ON t.id = r.team_id
+                  WHERE t.featured = 1) x
+            GROUP BY id, name
+            HAVING COUNT(outcome) >= :min_matches
+            ORDER BY winrate DESC, played DESC, name
             """,
             {"min_matches": min_matches},
         )
@@ -596,7 +639,7 @@ def ranking(min_matches: int = 3) -> list[dict]:
 
 def _search_rank(query: str, name: str, tag: str | None = None) -> int | None:
     """Наскільки добре назва відповідає запиту: 0 найкраще, None не підходить."""
-    name, tag = name.lower(), (tag or "").lower()
+    name, tag = " ".join(name.lower().split()), (tag or "").lower()  # у назвах трапляються подвійні пробіли
     if query in (name, tag):
         return 0
     if name.startswith(query) or tag.startswith(query):
@@ -607,14 +650,9 @@ def _search_rank(query: str, name: str, tag: str | None = None) -> int | None:
     return 3 if len(query) >= 3 and query in name else None
 
 
-def search(query: str, limit: int = 8, kind: str | None = None, extra: list[dict] | None = None) -> list[dict]:
-    """Пошук команд, гравців і турнірів, а також extra (героїв і предметів) без урахування регістру.
-    Спершу точніші збіги, серед однакових провідні команди та ті, що мають більше матчів.
-    kind="team" або "tournament" шукає лише їх (для турнірів тоді потрібні ті, чиї матчі є в базі)."""
-    q = " ".join(query.lower().split())
-    if not q:
-        return []
-
+@remembered
+def _search_rows(kind: str | None) -> tuple[list[dict], list[dict], list[dict]]:
+    """Усі команди, гравці й турніри, серед яких шукаємо."""
     conn = connect()
     try:
         teams = conn.fetchall(
@@ -623,7 +661,8 @@ def search(query: str, limit: int = 8, kind: str | None = None, extra: list[dict
             "GROUP BY t.id, t.name, t.tag, t.logo_url, t.featured"
         ) if kind in (None, "team") else []
         players = conn.fetchall(
-            "SELECT p.nickname AS name, t.name AS team, COALESCE(p.avatar_url, t.logo_url) AS logo_url FROM players p JOIN teams t ON t.id = p.team_id"
+            "SELECT p.nickname AS name, t.name AS team, COALESCE(p.avatar_url, t.logo_url) AS logo_url "
+            "FROM players p JOIN teams t ON t.id = p.team_id"
         ) if kind is None else []
         tournaments = [] if kind == "team" else conn.fetchall(
             "SELECT tournament AS name, 'Dota 2' AS discipline, MAX(played_on) AS last_day "
@@ -631,9 +670,20 @@ def search(query: str, limit: int = 8, kind: str | None = None, extra: list[dict
             "SELECT t.name, t.discipline, MAX(m.played_on) AS last_day FROM tournaments t "
             "LEFT JOIN matches m ON m.tournament_id = t.id GROUP BY t.id, t.name, t.discipline"
         )
+        return teams, players, tournaments
     finally:
         conn.close()
 
+
+def search(query: str, limit: int = 8, kind: str | None = None, extra: list[dict] | None = None) -> list[dict]:
+    """Пошук команд, гравців і турнірів, а також extra (героїв і предметів) без урахування регістру.
+    Спершу точніші збіги, серед однакових провідні команди та ті, що мають більше матчів.
+    kind="team" або "tournament" шукає лише їх (для турнірів тоді потрібні ті, чиї матчі є в базі)."""
+    q = " ".join(query.lower().split())
+    if not q:
+        return []
+
+    teams, players, tournaments = _search_rows(kind)
     found = []  # (ранг, провідні першими, більше матчів першими, результат)
 
     def add(kind: str, row: dict, note: str, featured: bool, matches: int, tag: str | None = None) -> None:
@@ -662,6 +712,7 @@ def search(query: str, limit: int = 8, kind: str | None = None, extra: list[dict
 
 # ---------------------------------------------------------------- турніри
 
+@remembered
 def list_tournaments(limit: int = 24) -> list[dict]:
     """Демо: усі турніри. OpenDota: останні турніри, де провідні команди зіграли хоча б 5 матчів."""
     conn = connect()

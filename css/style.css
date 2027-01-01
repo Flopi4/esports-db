@@ -237,7 +237,7 @@ main {
     background: var(--surface-2);
     border-left: 3px solid var(--accent);
 }
-.panel-head h2 { font-size: 15px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.panel-head h1, .panel-head h2 { font-size: 15px; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
 .panel-head .side { margin-left: auto; font-size: 12px; white-space: nowrap; }
 .panel-body { padding: 14px; }
 .panel-body p + p { margin-top: 8px; }
@@ -476,6 +476,8 @@ td .bar { width: 120px; margin-top: 4px; margin-left: auto; }
 .result.W { background: rgba(var(--win-rgb), 0.15); color: var(--win); }
 .result.L { background: rgba(var(--loss-rgb), 0.15); color: var(--loss); }
 .result.D { background: var(--line); color: var(--text-gray); }
+/* Серію не дограно або в OpenDota бракує її карт */
+.score.unfinished, .result.unfinished { background: none; outline: 1px dashed #5a4c43; outline-offset: -1px; color: var(--text-gray); }
 
 /* ============================================================
    Шапка сторінки команди, гравця, турніру
@@ -708,6 +710,7 @@ a.result.L:hover { color: var(--loss); }
 .series-team.lost b { color: var(--text-gray); }
 .series-score { text-align: center; }
 .series-score b { display: block; font-size: 32px; line-height: 1.2; white-space: nowrap; }
+.series-note { display: block; max-width: 230px; margin: 4px auto 0; color: var(--accent-2); font-size: 12px; }
 
 .map-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .map-tabs a {
@@ -895,8 +898,6 @@ a.result.L:hover { color: var(--loss); }
 .lines { white-space: pre-line; overflow-wrap: anywhere; }
 
 .item-portrait { width: 88px; height: 64px; object-fit: cover; border-radius: 5px; }
-.price { text-align: right; }
-.price b { display: block; font-size: 26px; line-height: 1.2; }
 
 .ability { display: flex; gap: 14px; padding: 14px; }
 .ability + .ability, .upgrade + .upgrade { border-top: 1px solid var(--line); }
@@ -1090,7 +1091,10 @@ a.result.L:hover { color: var(--loss); }
     .recent-player { flex: 1; }
     .recent-items { flex-basis: 100%; }
 }
-@media (max-width: 480px) { .build-columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) {
+    .build-columns { grid-template-columns: minmax(0, 1fr); }
+    .rank-columns { gap: 4px; font-size: 10px; }
+}
 
 /* Зачарування нейтральних предметів */
 #itemsPage #enhancements h2 { margin: 24px 0 6px; }

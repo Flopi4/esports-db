@@ -88,6 +88,7 @@ def use(settings: dict[str, str | None]) -> None:
             os.environ.pop(key, None)
         else:
             os.environ[key] = settings[key]
+    db.forget()  # збережені в пам'яті відповіді належать попередній базі
 
 
 def copy(local: dict, cloud: dict) -> None:

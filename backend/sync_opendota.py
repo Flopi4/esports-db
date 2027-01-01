@@ -8,10 +8,12 @@ OpenDota рахує кожну карту окремо, тут карти зби
 тому обрив інтернету посередині нічого не псує.
 """
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 
 import db
@@ -25,6 +27,7 @@ FEATURED_COUNT = 20            # скільки провідних команд 
 FEATURED_ACTIVE = 90 * 86400   # лише ті, що грали останні 90 днів
 
 BEST_OF = {0: 1, 1: 3, 2: 5, 3: 2}                  # series_type -> кількість карт
+SERIES_PAUSE = 3 * 3600        # довшої паузи між картами однієї серії не буває
 ROSTER_STATE = "last_roster_sync_2"                 # змінити номер, щоб склади оновилися одразу після зміни коду
 
 
@@ -100,8 +103,10 @@ def fetch_teams_and_rosters(log) -> tuple[list[dict], list[dict], dict[int, list
         rosters[team_id] = []
         for p in members[team_id]:
             pro = pros.get(p["account_id"], {})
-            nickname = (pro.get("name") or p["name"] or "").strip()
-            if nickname and p["account_id"] not in taken:
+            # Нік може складатися з самих невидимих знаків: такий на сторінці ні прочитати, ні натиснути
+            nickname = next((name.strip() for name in (pro.get("name"), p["name"], f"Гравець {p['account_id']}")
+                             if name and any(c.isalnum() for c in name)))
+            if p["account_id"] not in taken:
                 taken.add(p["account_id"])
                 rosters[team_id].append({
                     "nickname": nickname, "position": None, "account_id": p["account_id"],
@@ -143,6 +148,47 @@ def fetch_last_lineup(team_id: int) -> list[dict]:
 
 def _day(timestamp: int) -> str:
     return datetime.fromtimestamp(timestamp, timezone.utc).date().isoformat()
+
+
+def _is_finished(maps: list[dict], best_of: int) -> bool:
+    """Чи зіграно серію до кінця: хтось набрав потрібні перемоги або карт більше немає."""
+    return len(maps) >= best_of or 2 * max(Counter(m["winner"] for m in maps).values()) > best_of
+
+
+def _can_be_series(maps: list[dict], best_of: int) -> bool:
+    """Чи могли ці карти (за часом) бути однією серією: після вирішальної перемоги більше не грають."""
+    return len(maps) <= best_of and (len(maps) == 1 or not _is_finished(maps[:-1], best_of))
+
+
+def split_series(matches: list[dict], maps: dict[int, list[dict]]) -> list[dict]:
+    """Знаходить серії, що лежать у базі кількома матчами.
+
+    matches: матчі однієї пари команд в одному турнірі за часом, maps: id матчу -> його карти за часом.
+    OpenDota часом дає картам однієї серії різні series_id (лобі створили заново) або не дає жодного,
+    а команда може грати під різними ID. Сусідні матчі складаємо в один, якщо вони йшли поспіль
+    і разом дають можливий рахунок.
+    """
+    found = []
+    for match in matches:
+        # Від'ємний ключ: карта прийшла без series_id, тож якою була серія, невідомо
+        best_of = (match["best_of"] or 0) if match["series_key"] > 0 else 0
+        part = {"ids": [match["id"]], "best_of": best_of, "maps": maps[match["id"]],
+                "series_key": match["series_key"],
+                "finished": bool(best_of) and _is_finished(maps[match["id"]], best_of)}
+        if found:
+            last = found[-1]
+            pause = part["maps"][0]["started_at"] - max(m["started_at"] + (m["duration"] or 0) for m in last["maps"])
+            together = sorted(last["maps"] + part["maps"], key=lambda m: (m["started_at"], m["map_id"]))
+            best_of = max(last["best_of"], part["best_of"])
+            # Дві зіграні до кінця серії поспіль справді окремі, хіба що карта однієї припала на середину іншої
+            if (pause <= SERIES_PAUSE and (pause < 0 or not (last["finished"] and part["finished"]))
+                    and _can_be_series(together, best_of)):
+                found[-1] = {"ids": last["ids"] + part["ids"], "best_of": best_of, "maps": together,
+                             "series_key": max(last["series_key"], part["series_key"]),
+                             "finished": _is_finished(together, best_of)}
+                continue
+        found.append(part)
+    return [series for series in found if len(series["ids"]) > 1]
 
 
 class Writer:
@@ -259,14 +305,71 @@ class Writer:
             added += 1
 
         for match_id in touched:
-            self.conn.execute(
-                "UPDATE matches SET "
-                "score1 = (SELECT COUNT(*) FROM match_maps WHERE match_id = :id AND winner_team_id = team1_id), "
-                "score2 = (SELECT COUNT(*) FROM match_maps WHERE match_id = :id AND winner_team_id = team2_id) "
-                "WHERE id = :id",
-                {"id": match_id},
-            )
+            self._count_score(match_id)
         return added
+
+    def _count_score(self, match_id: int) -> None:
+        self.conn.execute(
+            "UPDATE matches SET "
+            "score1 = (SELECT COUNT(*) FROM match_maps WHERE match_id = :id AND winner_team_id = team1_id), "
+            "score2 = (SELECT COUNT(*) FROM match_maps WHERE match_id = :id AND winner_team_id = team2_id) "
+            "WHERE id = :id",
+            {"id": match_id},
+        )
+
+    def join_split_series(self) -> int:
+        """Збирає розбиті серії в один матч. Повертає, скільки зайвих матчів прибрано."""
+        # Різні ID з однією назвою в тому самому турнірі це одна команда: до другої в базі дописано її ID
+        names = {r["id"]: r["name"] for r in self.conn.fetchall("SELECT id, name FROM teams")}
+        team = {team_id: re.sub(r" #\d{5,}$", "", name).lower() for team_id, name in names.items()}
+        pairs = defaultdict(list)
+        for m in self.conn.fetchall(
+            "SELECT id, tournament_id, team1_id, team2_id, started_at, best_of, series_key FROM matches "
+            "WHERE series_key IS NOT NULL ORDER BY started_at, id"
+        ):
+            if team[m["team1_id"]] != team[m["team2_id"]]:
+                pairs[m["tournament_id"], frozenset((team[m["team1_id"]], team[m["team2_id"]]))].append(m)
+
+        # Карти завантажуємо лише для матчів, поруч із якими є ще один матч тієї самої пари
+        near = {
+            m["id"]: m for same in pairs.values() for first, second in zip(same, same[1:])
+            if second["started_at"] - first["started_at"] < 4 * SERIES_PAUSE for m in (first, second)
+        }
+        if not near:
+            return 0
+        maps = defaultdict(list)
+        for m in self.conn.fetchall(
+            "SELECT map_id, match_id, winner_team_id, started_at, duration FROM match_maps "
+            f"WHERE match_id IN ({', '.join(map(str, near))}) ORDER BY started_at, map_id"
+        ):
+            maps[m["match_id"]].append({**m, "winner": team[m["winner_team_id"]]})
+
+        removed = 0
+        for same in pairs.values():
+            for series in split_series([m for m in same if maps.get(m["id"])], maps):
+                match_id, *extra = series["ids"]
+                # Для обох сторін беремо ID без дописаного номера, якщо такий є: це основна команда
+                played = [near[i][side] for i in series["ids"] for side in ("team1_id", "team2_id")]
+                main = {}
+                for team_id in sorted(played, key=lambda i: names[i].lower() != team[i]):
+                    main.setdefault(team[team_id], team_id)
+                for m in series["maps"]:
+                    if (m["match_id"], m["winner_team_id"]) != (match_id, main[m["winner"]]):
+                        self.conn.execute(
+                            "UPDATE match_maps SET match_id = :match, winner_team_id = :winner WHERE map_id = :map",
+                            {"match": match_id, "winner": main[m["winner"]], "map": m["map_id"]},
+                        )
+                self.conn.execute(f"DELETE FROM matches WHERE id IN ({', '.join(map(str, extra))})")
+                first = near[match_id]
+                self.conn.execute(
+                    "UPDATE matches SET best_of = :best_of, series_key = :series_key, team1_id = :team1, "
+                    "team2_id = :team2 WHERE id = :id",
+                    {"id": match_id, "best_of": series["best_of"], "series_key": series["series_key"],
+                     "team1": main[team[first["team1_id"]]], "team2": main[team[first["team2_id"]]]},
+                )
+                self._count_score(match_id)
+                removed += len(extra)
+        return removed
 
     def set_state(self, name: str, value: int) -> None:
         self.conn.execute("DELETE FROM sync_state WHERE name = :n", {"n": name})
@@ -305,13 +408,15 @@ def sync(log=print) -> int:
             writer.save_featured(featured, rosters)
             writer.set_state(ROSTER_STATE, started)
         added = writer.save_maps(maps)
+        joined = writer.join_split_series()
         if teams_and_rosters:
             writer.save_team_info(teams)  # після матчів, щоб охопити й щойно додані команди
         writer.set_state("last_sync", started)
         conn.commit()
+        db.forget()
     finally:
         conn.close()  # без commit зміни відкочуються
-    log(f"Готово: нових карт {added}.")
+    log(f"Готово: нових карт {added}" + (f", розбитих серій зібрано {joined}" if joined else "") + ".")
     return added
 
 

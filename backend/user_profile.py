@@ -202,6 +202,7 @@ def _statistics(data: dict) -> dict:
     return {
         **{key: data[key] for key in ("name", "avatar_url", "rank", "loaded_at")},
         "fresh": _is_fresh(data),
+        "total": len(matches),      # більше за перемоги й поразки: у кількох матчів OpenDota не знає результату
         "wins": sum(m["won"] is True for m in matches),
         "losses": sum(m["won"] is False for m in matches),
         "matches": matches[:RECENT_MATCHES],
