@@ -1,5 +1,6 @@
-fastapi>=0.110
-uvicorn[standard]>=0.29
-pymysql>=1.1
-cryptography>=42
-python-dotenv>=1.0
+# Exact versions: otherwise every deploy installs the newest ones and may break the site
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+pymysql==1.2.4
+cryptography==51.0.1
+python-dotenv==1.2.4

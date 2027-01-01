@@ -1,8 +1,10 @@
 """Повідомлення з форми контактів.
 
-Прочитати отримані повідомлення:  py.exe messages.py
+Прочитати надіслані на справжньому сайті:  py.exe messages.py cloud
+Прочитати з локальної бази:                py.exe messages.py
 """
 import re
+import sys
 import threading
 import time
 from typing import Annotated, Literal
@@ -45,17 +47,10 @@ class Message(BaseModel):
     text: Annotated[str, StringConstraints(max_length=3000), AfterValidator(_printable)]
 
 
-def _visitor(request: Request) -> str:
-    # На хостингу запити приходять через проксі, адресу відвідувача він пише в заголовок.
-    # Заголовок можна підробити, тому є ще й загальне обмеження на добу
-    forwarded = request.headers.get("x-forwarded-for", "") if auth.SITE_URL else ""
-    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "")
-
-
 @router.post("/messages", summary="Надіслати повідомлення з форми контактів",
              status_code=201, dependencies=[Depends(auth.same_site)])
 def send_message(message: Message, request: Request):
-    now, visitor = time.time(), _visitor(request)
+    now, visitor = time.time(), auth.visitor(request)
     with _lock:
         for key in [k for k, times in _recent.items() if times[-1] < now - VISITOR_WINDOW]:
             del _recent[key]
@@ -68,6 +63,11 @@ def send_message(message: Message, request: Request):
 
 
 def main() -> None:
+    if "cloud" in sys.argv[1:]:
+        import cloud_db
+        if not cloud_db.ENV_PATH.exists():
+            sys.exit("Немає доступу до хмарної бази. Спершу виконайте: py.exe cloud_db.py")
+        cloud_db.use(dict(cloud_db.dotenv_values(cloud_db.ENV_PATH)))
     messages = db.list_messages()
     if not messages:
         print("Повідомлень ще немає.")

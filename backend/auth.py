@@ -76,6 +76,15 @@ def require_user(user: dict | None = Depends(current_user)) -> dict:
     return user
 
 
+def visitor(request: Request) -> str:
+    """Адреса відвідувача. На хостингу запити приходять через Cloudflare, і справжню адресу пише вона,
+    а початок X-Forwarded-For відвідувач може вигадати сам, тому він лише запасний варіант."""
+    forwarded = ""
+    if SITE_URL:
+        forwarded = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+    return forwarded.strip() or (request.client.host if request.client else "")
+
+
 def same_site(request: Request) -> None:
     """Захист від CSRF: змінювати дані можна лише зі сторінок нашого сайту."""
     if request.headers.get("origin") not in SITE_ORIGINS:

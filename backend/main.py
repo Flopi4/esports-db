@@ -6,9 +6,9 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import auth
@@ -22,6 +22,26 @@ import wiki
 
 log = logging.getLogger("uvicorn.error")
 SYNC_EVERY = 15 * 60  # секунд між оновленнями з OpenDota
+
+API_LIMIT = 600       # запитів за хвилину з однієї адреси: досить навіть для аудиторії на одному Wi-Fi, але не для скрипта
+_visits: dict[str, int] = {}
+_minute = 0
+
+# Що браузеру дозволено на наших сторінках. Навіть якби хтось вставив у них чужий скрипт, він не запуститься
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "; ".join([
+        "default-src 'self'",
+        "img-src 'self' https: data:",         # логотипи, портрети й аватари лежать на серверах Steam
+        "style-src 'self' 'unsafe-inline'",    # ширину смужок задано в атрибуті style
+        "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+        "frame-ancestors 'self'",              # чужий сайт не може показати наш у себе й підмінити кнопки
+    ]),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+if auth.SITE_URL.startswith("https://"):
+    SECURITY_HEADERS["Strict-Transport-Security"] = "max-age=31536000"
 
 
 def _sync_loop(stop: threading.Event) -> None:
@@ -53,8 +73,9 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="DOTABASE API",
     description="API для сайту DOTABASE: команди, гравці, матчі, рейтинг, турніри, пошук, профіль.",
-    version="0.6.0",
+    version="0.7.0",
     lifespan=lifespan,
+    redoc_url=None,
 )
 
 # Дозволяємо фронтенду з Live Server (VS Code) звертатися до API.
@@ -66,6 +87,40 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
+
+
+def _too_many_requests(visitor: str) -> bool:
+    """Рахує запити з кожної адреси. Щохвилини починаємо спочатку, тому список адрес не росте."""
+    global _minute
+    minute = int(time.time() // 60)
+    if minute != _minute:
+        _minute = minute
+        _visits.clear()
+    _visits[visitor] = _visits.get(visitor, 0) + 1
+    return _visits[visitor] > API_LIMIT
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    """Для кожної відповіді: обмеження кількості запитів, захисні заголовки і скільки браузеру її пам'ятати."""
+    path = request.scope["path"]
+    is_api = path.startswith("/api/")
+    if is_api and path != "/api/health" and _too_many_requests(auth.visitor(request)):
+        response = JSONResponse({"detail": "Забагато запитів, спробуйте за хвилину"}, 429, {"Retry-After": "60"})
+    else:
+        response = await call_next(request)
+
+    for name, value in SECURITY_HEADERS.items():
+        if name != "Content-Security-Policy" or path != "/docs":    # Swagger бере свої скрипти з іншого сайту
+            response.headers[name] = value
+    if not is_api:
+        # Стилі й скрипти браузер пам'ятає добу: їхня адреса містить версію (?v=45), тож зміни видно одразу.
+        # Самі сторінки вказують ці версії, тому завжди мають бути свіжі
+        static = path.startswith(("/css/", "/js/", "/img/")) and response.status_code < 400
+        response.headers["Cache-Control"] = "public, max-age=86400" if static else "no-cache"
+    return response
+
+
 app.include_router(auth.router)
 app.include_router(user_profile.router)
 app.include_router(messages.router)
@@ -189,15 +244,16 @@ def tournament(name: str):
 SITE_DIR = Path(__file__).resolve().parent.parent
 # Список складено один раз під час запуску: віддаємо тільки ці файли, а не всю папку проєкту,
 # бо поруч лежить backend/ з паролем бази
-PAGES = {page.name: page for page in SITE_DIR.glob("*.html")}
+PAGES = {page.name: page for page in [*SITE_DIR.glob("*.html"), SITE_DIR / "robots.txt"]}
+NOT_FOUND = PAGES.pop("404.html")
 
 if auth.SITE_URL:
     for folder in ("css", "js", "img"):
         app.mount(f"/{folder}", StaticFiles(directory=SITE_DIR / folder), name=folder)
 
-    @app.get("/{page}", include_in_schema=False)
-    @app.get("/", include_in_schema=False)
-    def site_page(page: str = "index.html"):
-        if page not in PAGES:
-            raise HTTPException(status_code=404, detail="Сторінку не знайдено")
-        return FileResponse(PAGES[page])
+    @app.api_route("/{page:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    def site_page(page: str):
+        if page.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Такої адреси в API немає")
+        page = page or "index.html"
+        return FileResponse(PAGES[page]) if page in PAGES else FileResponse(NOT_FOUND, status_code=404)
