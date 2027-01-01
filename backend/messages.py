@@ -65,9 +65,7 @@ def send_message(message: Message, request: Request):
 def main() -> None:
     if "cloud" in sys.argv[1:]:
         import cloud_db
-        if not cloud_db.ENV_PATH.exists():
-            sys.exit("Немає доступу до хмарної бази. Спершу виконайте: py.exe cloud_db.py")
-        cloud_db.use(dict(cloud_db.dotenv_values(cloud_db.ENV_PATH)))
+        cloud_db.use_saved()
     messages = db.list_messages()
     if not messages:
         print("Повідомлень ще немає.")

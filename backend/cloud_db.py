@@ -91,6 +91,14 @@ def use(settings: dict[str, str | None]) -> None:
     db.forget()  # збережені в пам'яті відповіді належать попередній базі
 
 
+def use_saved() -> None:
+    """Перемикає на базу живого сайту, доступ до якої зберіг цей скрипт. Потрібно для backup.py і messages.py cloud."""
+    if not ENV_PATH.exists():
+        sys.exit("Немає доступу до хмарної бази. Спершу виконайте: py.exe cloud_db.py")
+    db.USE_MYSQL = True     # хмарна база завжди MySQL, навіть якщо локально SQLite
+    use(dict(dotenv_values(ENV_PATH)))
+
+
 def copy(local: dict, cloud: dict) -> None:
     use(local)
     source = db.connect()
