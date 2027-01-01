@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
@@ -77,13 +78,16 @@ BONUSES = {
 
 router = APIRouter(prefix="/api", tags=["Довідник"])
 _memory: dict[str, tuple[float, dict | list]] = {}   # назва -> (коли перевіряти знову, дані)
-_locks = [threading.Lock() for _ in range(32)]
+# Замок окремий на кожну назву: збірки героя під час завантаження самі беруть список предметів,
+# і зі спільним замком потік чекав би на самого себе вічно
+_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 # ---------------------------------------------------------------- завантаження
 
-def _cached(name: str, load: Callable[[], dict | list]) -> dict | list:
-    """Дані з пам'яті, з бази або з джерела. HTTPException 502, якщо їх немає ніде."""
+def _cached(name: str, load: Callable[[], dict | list], keep: int = CACHE_TIME) -> dict | list:
+    """Дані з пам'яті, з бази або з джерела. HTTPException 502, якщо їх немає ніде.
+    keep: скільки секунд вони вважаються свіжими."""
     def remembered() -> dict | list | None:
         check_at, data = _memory.get(name, (0, None))
         if time.time() >= check_at:
@@ -94,15 +98,15 @@ def _cached(name: str, load: Callable[[], dict | list]) -> dict | list:
 
     if (data := remembered()) is not None:
         return data
-    with _locks[sum(name.encode()) % len(_locks)]:
+    with _locks[name]:
         if (data := remembered()) is not None:  # поки чекали, їх завантажив інший запит
             return data
         saved = db.load_game_data(f"{name}:{VERSION}")
-        if saved and time.time() - saved["loaded_at"] < CACHE_TIME:
-            data, check_at = json.loads(saved["data"]), saved["loaded_at"] + CACHE_TIME
+        if saved and time.time() - saved["loaded_at"] < keep:
+            data, check_at = json.loads(saved["data"]), saved["loaded_at"] + keep
         else:
             try:
-                data, check_at = load(), time.time() + CACHE_TIME
+                data, check_at = load(), time.time() + keep
                 db.save_game_data(f"{name}:{VERSION}", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
             except SOURCE_ERRORS as error:
                 log.warning("Довідник, %s: джерело не відповіло (%r)", name, error)

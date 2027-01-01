@@ -3,18 +3,15 @@
 Рахуємо лише офіційні карти, тобто ті, що є в нашій базі: так до кожної відомі турнір і суперник,
 а тренувальні лобі, які OpenDota позначає так само, до статистики не потрапляють.
 """
-import logging
-import threading
 import time
-from collections import Counter, defaultdict
+from collections import Counter
 
 from fastapi import APIRouter, HTTPException
 
 import db
 import sync_opendota
+import wiki
 from user_profile import AVERAGES, TOP_HEROES, _hero_list, _request
-
-log = logging.getLogger("uvicorn.error")
 
 CACHE_TIME = 3 * 3600   # профгравці грають не щогодини, а денний ліміт OpenDota спільний на весь сайт
 LAST_MAPS = 20
@@ -22,8 +19,6 @@ FIELDS = ["hero_id", "start_time", *AVERAGES]
 UNKNOWN_HERO = {"name": "Невідомий герой", "img": None}
 
 router = APIRouter(prefix="/api/players", tags=["Гравці"])
-_cache: dict[int, tuple[float, dict]] = {}
-_locks: dict[int, threading.Lock] = defaultdict(threading.Lock)
 
 
 def _load(account_id: int) -> dict:
@@ -67,23 +62,13 @@ def _load(account_id: int) -> dict:
         "heroes_played": len(games),
         "averages": averages,
         "since": sync_opendota.SINCE,
+        "loaded_at": int(time.time()),
     }
 
 
 def player_stats(account_id: int) -> dict:
-    """Статистика з пам'яті або з OpenDota. Якщо OpenDota не відповідає, віддаємо попередню."""
-    with _locks[account_id]:
-        loaded_at, stats = _cache.get(account_id, (0, None))
-        if time.time() - loaded_at > CACHE_TIME:
-            try:
-                stats = _load(account_id)
-                loaded_at = time.time()
-                _cache[account_id] = (loaded_at, stats)
-            except (OSError, ValueError, KeyError, TypeError) as error:
-                log.warning("Гравець %d: OpenDota не відповіла (%r)", account_id, error)
-                if stats is None:
-                    raise HTTPException(status_code=502, detail="OpenDota зараз не відповідає")
-        return {**stats, "loaded_at": int(loaded_at)}
+    """Статистика з пам'яті, з бази або з OpenDota. Якщо вона не відповідає, віддаємо збережену раніше."""
+    return wiki._cached(f"player-{account_id}", lambda: _load(account_id), CACHE_TIME)
 
 
 def _player(name: str) -> dict:

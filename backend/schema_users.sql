@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS map_details (
     data        MEDIUMTEXT NOT NULL
 ) /*! ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 */;
 
--- Довідник героїв і предметів (раз на добу) та остання вдала статистика профілів у вигляді JSON
+-- Довідник героїв і предметів та остання вдала статистика гравців і профілів у вигляді JSON
 CREATE TABLE IF NOT EXISTS game_data (
     name        VARCHAR(50) NOT NULL PRIMARY KEY,
     loaded_at   BIGINT NOT NULL,
