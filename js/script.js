@@ -236,18 +236,63 @@ async function fillPage(id, render) {
     }
 }
 
-// Головна
+// Головна. Лічильники й мета спершу показують порожні місця такої самої висоти, щоб сторінка під ними не стрибала
+const homeCountersHtml = (counts = {}) => [
+    ["matches", "матч", "матчі", "матчів"], ["teams", "команда", "команди", "команд"],
+    ["tournaments", "турнір", "турніри", "турнірів"], ["players", "гравець", "гравці", "гравців"],
+].map(([key, ...forms]) => statHtml(key in counts ? number(counts[key]) : "–", plural(counts[key] ?? 0, ...forms))).join("");
+
 async function homeStatsHtml() {
+    document.getElementById("homeStats").innerHTML = homeCountersHtml();
     const { source, last_sync, counts } = await apiGet("/status");
     const updated = last_sync
         ? new Date(last_sync * 1000).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" })
         : "ще не було";
     document.getElementById("dataStatus").textContent =
         source === "demo" ? "Демонстраційні дані" : `Дані OpenDota, оновлено ${updated}`;
-    return statHtml(number(counts.matches), plural(counts.matches, "матч", "матчі", "матчів"))
-        + statHtml(number(counts.teams), plural(counts.teams, "команда", "команди", "команд"))
-        + statHtml(number(counts.tournaments), plural(counts.tournaments, "турнір", "турніри", "турнірів"))
-        + statHtml(number(counts.players), plural(counts.players, "гравець", "гравці", "гравців"));
+    return homeCountersHtml(counts);
+}
+
+const EMPTY_META = {
+    positions: ["Керрі", "Мід", "Хардлейн", "Софт-сапорт", "Фул-сапорт"].map(name => ({ name, heroes: Array(5).fill(null) })),
+    bans: Array(6).fill(null),
+};
+
+// Мета: кого команди беруть на кожній позиції та кого банять
+function metaHtml({ patch, since, maps, drafts, positions, bans }) {
+    const share = (part, total) => `${Math.round(100 * part / total)}%`;
+    const portrait = (h) => `<img src="${escapeHtml(h.img)}" alt="" width="256" height="144">`;
+    const pickHtml = (h, i, [first]) => h ? `
+        <a class="meta-hero" href="${heroUrl(h.key)}" title="${escapeHtml(h.name)}: ${number(h.games)} ${plural(h.games, "карта", "карти", "карт")} із ${number(maps)}, виграно ${number(h.wins)}">
+            ${portrait(h)}
+            <div><b>${escapeHtml(h.name)}</b><small class="muted">вінрейт ${share(h.wins, h.games)}</small>
+                <i style="--part: ${share(h.games, first.games)}"></i></div>
+            <strong>${share(h.games, maps)}</strong>
+        </a>` : '<div class="meta-hero"></div>';
+    const banHtml = (h) => h ? `
+        <a href="${heroUrl(h.key)}" title="${escapeHtml(h.name)}: забанено ${number(h.bans)} ${plural(h.bans, "раз", "рази", "разів")} за ${number(drafts)} карт">
+            ${portrait(h)}<span>${escapeHtml(h.name)}</span><b>${share(h.bans, drafts)}</b>
+        </a>` : "<div></div>";
+    const counted = maps ? `${number(maps)} ${plural(maps, "турнірна карта", "турнірні карти", "турнірних карт")} з ${
+        new Date(since * 1000).toLocaleDateString("uk-UA", { day: "numeric", month: "long" })}` : "Рахую турнірні карти...";
+    return `
+        <section class="panel meta">
+            <div class="panel-head"><h2>Мета ${patch ? `патча ${escapeHtml(patch)}` : "турнірів"}</h2>
+                <div class="side muted">Як часто команди беруть героя на цій позиції. ${counted}</div></div>
+            <div class="meta-columns">${positions.map((p, i) =>
+                `<div class="p${i + 1}"><h3>${p.name}</h3>${p.heroes.map(pickHtml).join("")}</div>`).join("")}</div>
+            ${bans.length ? `<div class="meta-bans"><h3>Найчастіше банять</h3>${bans.map(banHtml).join("")}</div>` : ""}
+        </section>`;
+}
+
+async function homeMetaHtml() {
+    document.getElementById("homeMeta").innerHTML = metaHtml(EMPTY_META);
+    try {
+        return metaHtml(await apiGet("/meta"));
+    } catch (error) {
+        console.error(error);
+        return "";  // решта головної від мети не залежить
+    }
 }
 
 // Список команд на головній потрібен двом блокам, а запит один
@@ -1439,6 +1484,7 @@ async function matchPageHtml() {
 // ============================================================
 document.addEventListener("DOMContentLoaded", () => {
     fillPage("homeStats", homeStatsHtml);
+    fillPage("homeMeta", homeMetaHtml);
     fillPage("homeMatches", async () => panelHtml("Останні матчі", matchListHtml(await apiGet("/matches/recent?limit=12")),
         allLink("matches.html", "Усі матчі")));
     fillPage("homeTeams", async () => panelHtml("Рейтинг команд",

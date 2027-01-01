@@ -12,6 +12,8 @@ NAMES = {1: "Керрі", 2: "Мід", 3: "Хардлейн", 4: "Софт-са�
 CORE_LAST_HITS = 4      # добитих кріпів за хвилину
 MIN_DURATION = 600      # коротші ігри хтось покинув, фарм у них нічого не каже
 SAFE, MID, OFF = 1, 2, 3    # lane_role в OpenDota
+# (лінія, чи багато фарму) -> позиція. Сапорта, що допомагав на міді, немає: 4 він чи 5, невідомо
+BY_LANE = {(SAFE, True): 1, (MID, True): 2, (OFF, True): 3, (OFF, False): 4, (SAFE, False): 5}
 
 QUERY = """
 SELECT pm.match_id, pm.player_slot < 128 AS radiant, pm.account_id, pm.lane_role, pm.last_hits, pm.gold_per_min
@@ -45,12 +47,9 @@ def lineup_positions(players: list[dict]) -> dict[int, int]:
 def estimate(lane: int | None, last_hits: int | None, duration: int) -> int | None:
     """Позиція гравця, коли фарм решти команди невідомий (звичайні ігри).
     Межу перевірено на картах профі: кори добивають понад 4 кріпи за хвилину, сапорти менше, збіг 98-99%."""
-    if lane not in (SAFE, MID, OFF) or last_hits is None or duration < MIN_DURATION:
+    if last_hits is None or duration < MIN_DURATION:
         return None
-    core = last_hits * 60 / duration >= CORE_LAST_HITS
-    if lane == MID:
-        return 2 if core else None  # сапорт, що допомагав на міді: 4 чи 5, невідомо
-    return {(SAFE, True): 1, (OFF, True): 3, (OFF, False): 4, (SAFE, False): 5}[lane, core]
+    return BY_LANE.get((lane, last_hits * 60 / duration >= CORE_LAST_HITS))
 
 
 def replace_inactive(rosters: dict[int, list[dict]], rows: list[dict]) -> None:

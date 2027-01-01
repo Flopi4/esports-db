@@ -54,6 +54,7 @@ def _sync_loop(stop: threading.Event) -> None:
                 added = sync_opendota.sync(log=lambda text: None)
                 log.info("OpenDota: оновлено, нових карт %d", added)
                 wait_left = SYNC_EVERY
+            wiki.refresh_meta()
             pause = wait_left
         except Exception as error:
             log.warning("OpenDota: оновити не вдалося (%s), наступна спроба за 5 хвилин", error)
@@ -73,7 +74,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="DOTABASE API",
     description="API для сайту DOTABASE: команди, гравці, матчі, рейтинг, турніри, пошук, профіль.",
-    version="0.7.0",
+    version="0.8.0",
     lifespan=lifespan,
     redoc_url=None,
 )

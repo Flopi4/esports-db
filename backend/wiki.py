@@ -20,12 +20,15 @@ from fastapi import APIRouter, HTTPException
 
 import builds
 import db
+import meta
 from user_profile import IMAGES, _request
 
 log = logging.getLogger("uvicorn.error")
 
 VERSION = 2             # збільшити, якщо зміниться вигляд збережених даних
 CACHE_TIME = 86400
+META_KEEP = 7 * 86400   # мету відвідувач бачить одразу, навіть якщо їй кілька днів
+META_EVERY = 6 * 3600   # а фонове оновлення стежить, щоб вона була свіжа
 RETRY_AFTER = 600       # джерело не відповіло, показуємо збережене: наступна спроба не раніше
 FAILED_FOR = 60         # те саме, коли збереженого немає: пошук і сторінки не чекають щоразу
 DOTA = "https://www.dota2.com/datafeed/"
@@ -106,8 +109,7 @@ def _cached(name: str, load: Callable[[], dict | list], keep: int = CACHE_TIME) 
             data, check_at = json.loads(saved["data"]), saved["loaded_at"] + keep
         else:
             try:
-                data, check_at = load(), time.time() + keep
-                db.save_game_data(f"{name}:{VERSION}", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+                return _save(name, load(), keep)
             except SOURCE_ERRORS as error:
                 log.warning("Довідник, %s: джерело не відповіло (%r)", name, error)
                 if saved is None:
@@ -116,6 +118,12 @@ def _cached(name: str, load: Callable[[], dict | list], keep: int = CACHE_TIME) 
                 data, check_at = json.loads(saved["data"]), time.time() + RETRY_AFTER
         _memory[name] = (check_at, data)
         return data
+
+
+def _save(name: str, data: dict | list, keep: int) -> dict | list:
+    db.save_game_data(f"{name}:{VERSION}", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    _memory[name] = (time.time() + keep, data)
+    return data
 
 
 def _download(url: str) -> bytes:
@@ -456,6 +464,25 @@ def _load_builds(hero_id: int) -> dict:
     return builds.build(rows, items(), nicknames, now)
 
 
+def _load_meta() -> dict:
+    sql = urllib.parse.quote(meta.query(time.time()))
+    found = meta.build(_request(f"/explorer?sql={sql}")["rows"][0], heroes())
+    if not found["maps"]:
+        raise ValueError("немає турнірних карт")    # порожнім не замінюємо те, що вже збережено
+    return found
+
+
+def refresh_meta() -> None:
+    """Мета стоїть на головній сторінці, тому на OpenDota чекає фонове оновлення, а не відвідувач."""
+    saved = db.load_game_data(f"meta:{VERSION}")
+    if saved and time.time() - saved["loaded_at"] < META_EVERY:
+        return
+    try:
+        _save("meta", _load_meta(), META_KEEP)
+    except (HTTPException, *SOURCE_ERRORS) as error:
+        log.warning("Мета: джерело не відповіло (%r)", error)
+
+
 # ---------------------------------------------------------------- пошук і адреси
 
 def search_entries() -> list[dict]:
@@ -473,6 +500,11 @@ def search_entries() -> list[dict]:
             entries.append({"kind": "item", "key": i["key"], "name": i["name"], "logo_url": i["img"],
                             "note": "Предмет", "tags": [initials] if len(words) > 1 else []})
     return entries
+
+
+@router.get("/meta", summary="Мета турнірів: кого беруть на кожній позиції та кого банять")
+def tournament_meta():
+    return _cached("meta", _load_meta, META_KEEP)
 
 
 @router.get("/heroes", summary="Усі герої зі статистикою")

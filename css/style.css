@@ -757,13 +757,54 @@ a.result.L:hover { color: var(--loss); }
 .hero-card .nick { max-width: 100%; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .no-image { display: inline-flex; align-items: center; justify-content: center; background: var(--line); color: var(--text-gray); }
 
-/* Таблички позицій у профілі: у кожної свій колір */
+/* У кожної позиції свій колір */
+.p1 { --own: #e8b65a; }
+.p2 { --own: #5aa9e8; }
+.p3 { --own: #ff6f5b; }
+.p4 { --own: #5fd38d; }
+.p5 { --own: #b794f6; }
+
+/* Мета на головній: п'ять позицій поруч, на планшеті у два ряди, на телефоні гортаються вбік */
+.meta { margin-bottom: 14px; }
+.meta h3 { font-size: 14px; }
+.meta-columns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--line); }
+.meta-columns > div { padding-bottom: 6px; background: var(--surface); }
+.meta-columns h3 { padding: 9px 12px 7px; color: var(--own); }
+.meta-hero { display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 12px; }
+.meta-hero:hover { background: var(--hover); color: inherit; }
+.meta-hero img { flex: none; width: 52px; height: 30px; object-fit: cover; border-radius: 3px; }
+.meta-hero div { flex: 1; min-width: 0; }
+.meta-hero b, .meta-hero small { display: block; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-hero i { display: block; height: 3px; margin-top: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--own) var(--part), var(--line) var(--part)); }
+.meta-hero strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.meta-bans { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.meta-bans h3 { color: var(--loss); white-space: nowrap; }
+.meta-bans > :not(h3) { display: flex; align-items: center; gap: 7px; min-width: 0; height: 23px; }
+.meta-bans img { flex: none; width: 40px; height: 23px; object-fit: cover; border-radius: 3px; filter: grayscale(0.75); }
+.meta-bans a:hover img { filter: none; }
+.meta-bans span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1200px) {
+    .meta-columns { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .meta-columns > div { grid-column: span 2; }
+    .meta-columns > div:nth-child(n + 4) { grid-column: span 3; }
+    .meta-bans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .meta-bans h3 { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+    .meta-columns { grid-template-columns: repeat(5, min(76%, 250px)); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; }
+    .meta-columns > div, .meta-columns > div:nth-child(n + 4) { grid-column: auto; scroll-snap-align: start; }
+}
+@media (max-width: 640px) {
+    .meta .panel-head { flex-wrap: wrap; gap: 0 10px; }
+    .meta .side { margin-left: 0; white-space: normal; }
+    .meta-bans { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px 12px; font-size: 13px; }
+    .meta-bans > :not(h3) { gap: 5px; }
+    .meta-bans img { width: 30px; height: 18px; }
+    .meta-bans span { flex: 1; }
+}
+
+/* Таблички позицій у профілі */
 .position { border-left: 3px solid var(--own); }
-.position.p1 { --own: #e8b65a; }
-.position.p2 { --own: #5aa9e8; }
-.position.p3 { --own: #ff6f5b; }
-.position.p4 { --own: #5fd38d; }
-.position.p5 { --own: #b794f6; }
 .position-head { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
 .position-head svg { flex: none; width: 64px; height: 64px; }
 .position-head circle { fill: none; stroke: var(--line); stroke-width: 6; }
