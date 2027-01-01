@@ -766,6 +766,7 @@ a.result.L:hover { color: var(--loss); }
 .p3 { --own: #ff6f5b; }
 .p4 { --own: #5fd38d; }
 .p5 { --own: #b794f6; }
+.position-icon { flex: none; width: 30px; height: 30px; padding: 5px; border-radius: 6px; background: var(--own); fill: var(--surface); }
 
 #homeMatches > .message:not(.error) { min-height: 700px; }  /* місце під матчі, поки вони завантажуються */
 
@@ -774,7 +775,7 @@ a.result.L:hover { color: var(--loss); }
 .meta h3 { font-size: 14px; }
 .meta-columns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--line); }
 .meta-columns > div { padding-bottom: 6px; background: var(--surface); }
-.meta-columns h3 { padding: 9px 12px 7px; color: var(--own); }
+.meta-columns h3 { display: flex; align-items: center; gap: 10px; padding: 10px 12px 5px; color: var(--own); font-size: 15px; }
 .meta-hero { display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 12px; }
 .meta-hero:hover { background: var(--hover); color: inherit; }
 .meta-hero img { flex: none; width: 52px; height: 30px; object-fit: cover; border-radius: 3px; }

@@ -102,6 +102,17 @@ function panelHtml(title, body, side = "") {
 const statHtml = (value, label, extra = "") =>
     `<div class="stat"><b>${value}</b><span class="muted small">${label}</span>${extra}</div>`;
 
+// Значки позицій 1–5: меч, блискавка, щит, крилатий чобіт, серце. Колір дає клас p1–p5 довкола
+const POSITION_ICONS = [
+    "M21.6 2.4 21 7.7l-9 9L7.3 12l9-9zM5.6 10.9l7.5 7.5-1.7 1.7-7.5-7.5zM3.2 19.1l4-4 1.7 1.7-4 4zM5.5 20.4a1.9 1.9 0 1 1-3.8 0 1.9 1.9 0 0 1 3.8 0z",
+    "M14 1.5 4 13.6h6.6L8.8 22.5 20 9.4h-7.2z",
+    "M12 1.8 20.6 5v6.6c0 5.2-3.7 8.8-8.6 10.8-4.9-2-8.6-5.6-8.6-10.8V5zM13 4.9V19c3.4-1.8 5.2-4.2 5.2-7.4V6.8z",
+    "M10 3h6.3v7.6c0 1.4.7 2.2 2.3 2.7 2.7.8 4.4 2 4.4 4.7v.8H10zM10 20h13v.5c0 .9-.6 1.5-1.5 1.5H11.2c-.7 0-1.2-.5-1.2-1.2zM8.7 5.5C5.5 6 2.6 4.9 1 3c0 2 .7 3.5 1.9 4.6-.6.1-1.1 0-1.5-.2.4 1.6 1.4 2.7 2.8 3.3-.4.1-.8.1-1.2 0 .7 1.8 2.9 3.2 5.7 3.3z",
+    "M12 21.8C9.5 20 2 15 2 8.8c0-3.3 2.5-5.6 5.4-5.6 2 0 3.7 1.1 4.6 2.8.9-1.7 2.6-2.8 4.6-2.8 2.9 0 5.4 2.3 5.4 5.6 0 6.2-7.5 11.2-10 13zM10.8 8.2v2.5H8.3v2.4h2.5v2.5h2.4v-2.5h2.5v-2.4h-2.5V8.2z",
+];
+const positionIcon = (position) =>
+    `<svg class="position-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${POSITION_ICONS[position - 1]}"/></svg>`;
+
 const number = (value) => Number(value).toLocaleString("uk-UA");
 const kdaRatio = (kills, deaths, assists) => ((kills + assists) / Math.max(deaths, 1)).toFixed(2);
 const percent = (part, total) => total > 0 ? `${(100 * part / total).toFixed(1)}%` : "–";
@@ -282,7 +293,7 @@ function metaHtml({ patch, since, maps, drafts, positions, bans }) {
             <div class="panel-head"><h2>Мета ${patch ? `патча ${escapeHtml(patch)}` : "турнірів"}</h2>
                 <div class="side muted">Як часто команди беруть героя на цій позиції. ${counted}</div></div>
             <div class="meta-columns">${positions.map((p, i) =>
-                `<div class="p${i + 1}"><h3>${p.name}</h3>${p.heroes.map(pickHtml).join("")}</div>`).join("")}</div>
+                `<div class="p${i + 1}"><h3>${positionIcon(i + 1)}${p.name}</h3>${p.heroes.map(pickHtml).join("")}</div>`).join("")}</div>
             ${bans.length ? `<div class="meta-bans"><h3>Найчастіше банять</h3>${bans.map(banHtml).join("")}</div>` : ""}
         </section>`;
 }
