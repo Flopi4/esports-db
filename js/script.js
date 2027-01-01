@@ -299,6 +299,9 @@ async function homeMetaHtml() {
 let teamsRequest = null;
 const getTeams = () => teamsRequest ??= apiGet("/teams");
 
+const homeTeamsHtml = async () =>
+    panelHtml("Рейтинг команд", teamsTableHtml((await getTeams()).slice(0, 8)), allLink("teams.html", "Усі команди"));
+
 async function homeRosterHtml() {
     const [leader] = await getTeams();
     if (!leader) return "";
@@ -1485,13 +1488,14 @@ async function matchPageHtml() {
 document.addEventListener("DOMContentLoaded", () => {
     fillPage("homeStats", homeStatsHtml);
     fillPage("homeMeta", homeMetaHtml);
-    fillPage("homeMatches", async () => panelHtml("Останні матчі", matchListHtml(await apiGet("/matches/recent?limit=12")),
-        allLink("matches.html", "Усі матчі")));
-    fillPage("homeTeams", async () => panelHtml("Рейтинг команд",
-        teamsTableHtml((await getTeams()).slice(0, 8)), allLink("teams.html", "Усі команди")));
-    fillPage("homeTournaments", async () => panelHtml("Турніри",
+    // Нижній блок колонки з'являється після верхнього, щоб той його потім не зсунув
+    const after = async (upper, lower) => { const html = await lower; await upper; return html; };
+    const homeMatches = fillPage("homeMatches", async () => panelHtml("Останні матчі",
+        matchListHtml(await apiGet("/matches/recent?limit=12")), allLink("matches.html", "Усі матчі")));
+    const homeTournaments = fillPage("homeTournaments", async () => panelHtml("Турніри",
         (await apiGet("/tournaments")).slice(0, 8).map(tournamentRowHtml).join(""), allLink("tournaments.html", "Усі турніри")));
-    fillPage("homeRoster", homeRosterHtml);
+    fillPage("homeTeams", () => after(homeMatches, homeTeamsHtml()));
+    fillPage("homeRoster", () => after(homeTournaments, homeRosterHtml()));
 
     fillPage("teamsPage", async () => panelHtml("Рейтинг команд", teamsTableHtml(await apiGet("/teams"))));
     fillPage("playersPage", playersHtml);
@@ -1767,6 +1771,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     showFields();
+    summary.innerHTML = statHtml("–", "матчів знайдено"); // місце під підсумок, щоб список під ним не стрибав
     load();
 });
 
