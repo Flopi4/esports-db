@@ -126,6 +126,21 @@ def _save(name: str, data: dict | list, keep: int) -> dict | list:
     return data
 
 
+def refresh(name: str, load: Callable[[], dict | list], every: int, keep: int) -> None:
+    """Для даних, на які відвідувач не має чекати: фонове оновлення бере їх завчасно."""
+    check_at, data = _memory.get(name, (0, None))
+    if data is not None and time.time() < check_at - keep + every:
+        return
+    saved = db.load_game_data(f"{name}:{VERSION}")
+    if saved and time.time() - saved["loaded_at"] < every:      # сайт щойно запустився, а дані ще свіжі
+        _memory[name] = (saved["loaded_at"] + keep, json.loads(saved["data"]))
+        return
+    try:
+        _save(name, load(), keep)
+    except (HTTPException, *SOURCE_ERRORS) as error:
+        log.warning("Фонове оновлення, %s: джерело не відповіло (%r)", name, error)
+
+
 def _download(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; stats-sync)"})
     with urllib.request.urlopen(request, timeout=20) as response:
@@ -473,14 +488,7 @@ def _load_meta() -> dict:
 
 
 def refresh_meta() -> None:
-    """Мета стоїть на головній сторінці, тому на OpenDota чекає фонове оновлення, а не відвідувач."""
-    saved = db.load_game_data(f"meta:{VERSION}")
-    if saved and time.time() - saved["loaded_at"] < META_EVERY:
-        return
-    try:
-        _save("meta", _load_meta(), META_KEEP)
-    except (HTTPException, *SOURCE_ERRORS) as error:
-        log.warning("Мета: джерело не відповіло (%r)", error)
+    refresh("meta", _load_meta, META_EVERY, META_KEEP)
 
 
 # ---------------------------------------------------------------- пошук і адреси

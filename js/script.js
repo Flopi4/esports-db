@@ -52,6 +52,7 @@ function formatDate(iso) {
 // ============================================================
 const teamUrl = (name) => `history.html?team=${encodeURIComponent(name)}`;
 const playerUrl = (name) => `player.html?name=${encodeURIComponent(name)}`;
+const compareUrl = (a, b) => `compare.html?${new URLSearchParams(Object.entries({ a, b }).filter(([, name]) => name))}`;
 const matchUrl = (mapId) => `match.html?id=${mapId}`;
 const heroUrl = (key) => `hero.html?key=${encodeURIComponent(key)}`;
 const itemUrl = (key) => `item.html?key=${encodeURIComponent(key)}`;
@@ -102,6 +103,7 @@ const statHtml = (value, label, extra = "") =>
     `<div class="stat"><b>${value}</b><span class="muted small">${label}</span>${extra}</div>`;
 
 const number = (value) => Number(value).toLocaleString("uk-UA");
+const kdaRatio = (kills, deaths, assists) => ((kills + assists) / Math.max(deaths, 1)).toFixed(2);
 const percent = (part, total) => total > 0 ? `${(100 * part / total).toFixed(1)}%` : "–";
 
 // 1 матч, 2 матчі, 5 матчів
@@ -634,7 +636,10 @@ function timeAgo(seconds) {
     return new Date(seconds * 1000).toLocaleDateString("uk-UA");
 }
 
-const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
+function clock(seconds) {
+    const total = Math.round(seconds); // спершу округлення, щоб 39:59.7 було 40:00, а не 39:00
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
 
 const heroHtml = (hero) => `
     <span class="team">
@@ -1178,6 +1183,7 @@ function playerHtml(stats) {
                 <h1>${escapeHtml(player.nickname)}</h1>
                 <div class="player-team">${teamHtml(player.team, player.logo_url)}${player.role ? `<span class="role">${escapeHtml(player.role)}</span>` : ""}</div>
             </div>
+            ${player.account_id ? `<a class="btn ghost" href="${compareUrl(player.nickname)}">⇄ Порівняти</a>` : ""}
             ${canFavorite ? favoriteButtonHtml(user, "favorite_players", player.nickname) : ""}
         </div>`;
     const teammates = player.roster.length > 1
@@ -1194,14 +1200,13 @@ function playerHtml(stats) {
 
     const a = stats.averages;
     const since = new Date(stats.since * 1000).toLocaleDateString("uk-UA", { timeZone: "UTC" });
-    const kda = (a.kills + a.assists) / Math.max(a.deaths, 1);
     return `
         ${head}
         <div class="stats">
             ${statHtml(number(total), `${plural(total, "офіційна карта", "офіційні карти", "офіційних карт")} з ${since}`)}
             ${statHtml(percent(stats.wins, total), "вінрейт", barHtml(stats))}
             ${statHtml(`<span class="win">${stats.wins}</span> – <span class="loss">${stats.losses}</span>`, "перемоги, поразки")}
-            ${statHtml(kda.toFixed(2), "KDA: (вбивства + допомоги) / смерті")}
+            ${statHtml(kdaRatio(a.kills, a.deaths, a.assists), "KDA: (вбивства + допомоги) / смерті")}
             ${statHtml(stats.heroes_played, plural(stats.heroes_played, "герой зіграний", "герої зіграні", "героїв зіграно"))}
         </div>
         <div class="layout">
@@ -1216,6 +1221,146 @@ function playerHtml(stats) {
             </div>
         </div>
     `;
+}
+
+// ============================================================
+// Порівняння двох гравців (compare.html?a=НІК&b=НІК)
+// ============================================================
+const whole = (value) => number(Math.round(value));
+const tenths = (value) => value.toFixed(1);
+const mapsCount = (count) => `${number(count)} ${plural(count, "карта", "карти", "карт")}`;
+
+// Осі радара: підпис, що саме рахуємо, як показати число
+const AXES = {
+    gold: ["Золото", "золото за хвилину", whole],
+    damage: ["Шкода", "шкода героям за хвилину", whole],
+    kills: ["Вбивства", "вбивства за карту", tenths],
+    deaths: ["Живучість", "смерті за карту, краще менше", tenths],
+    fights: ["Бійки", "участь у вбивствах команди", (value) => `${Math.round(100 * value)}%`],
+    buildings: ["Будівлі", "шкода будівлям за карту", whole],
+    wards: ["Обсервери", "обсервери за карту", tenths],
+    stacks: ["Стаки", "застаковані табори за карту", tenths],
+    assists: ["Допомоги", "допомоги за карту", tenths],
+    healing: ["Лікування", "лікування за карту", whole],
+    control: ["Контроль", "секунди контролю за карту", tenths],
+};
+const CORE_AXES = ["gold", "damage", "kills", "deaths", "fights", "buildings"];
+const SUPPORT_AXES = ["wards", "stacks", "assists", "deaths", "healing", "control"];
+const isSupport = (player) => player.role?.endsWith("сапорт");
+// Серед кого гравець посідає своє місце
+const PEERS = { "Мід": "мідерів", "Хардлейн": "хардлейнерів", "Софт-сапорт": "софт-сапортів", "Фул-сапорт": "фул-сапортів" };
+const peers = (role) => PEERS[role] || role?.toLowerCase() || "гравців";
+
+function radarHtml({ a, b }, narrow) {
+    const axes = isSupport(a) && isSupport(b) ? SUPPORT_AXES : CORE_AXES;
+    const [width, height, radius, gap] = narrow ? [380, 264, 86, 14] : [520, 400, 142, 24]; // на телефоні більше місця підписам
+    const [centerX, centerY] = [width / 2, height / 2 - 4]; // знизу підписи трохи довші
+    const point = (i, distance) => {
+        const angle = 2 * Math.PI * i / axes.length - Math.PI / 2;
+        return [centerX + distance * Math.cos(angle), centerY + distance * Math.sin(angle)].map(v => +v.toFixed(1));
+    };
+    // Хто не випереджає нікого, теж має лишитися видимим, тому шкала починається трохи далі від центра
+    const scale = (ahead) => radius * (0.08 + 0.92 * ahead / 100);
+    const polygon = (className, distances) => `<polygon class="${className}" points="${distances.map((d, i) => point(i, d)).join(" ")}"/>`;
+    const value = (player, key) => player.values[key].value === null ? "–" : AXES[key][2](player.values[key].value);
+    const details = (player, key) => `${player.nickname} ${value(player, key)}${
+        player.values[key].place ? ` (${player.values[key].place}-й із ${player.values[key].of})` : ""}`;
+    const title = (key) => `${AXES[key][0]}, ${AXES[key][1]}: ${details(a, key)}, ${details(b, key)}`;
+
+    const shape = (player, n) => `<g class="t${n}">${polygon("shape", axes.map(key => scale(player.values[key].ahead)))}${
+        axes.map((key, i) => {
+            const [x, y] = point(i, scale(player.values[key].ahead));
+            return `<circle cx="${x}" cy="${y}" r="4.5"/>`;
+        }).join("")}</g>`;
+    const label = (key, i) => {
+        const [x, y] = point(i, radius + gap);
+        const middle = Math.abs(x - centerX) < 1;
+        const anchor = middle ? "middle" : x > centerX ? "start" : "end";
+        const top = y + (!middle ? -4 : y < centerY ? -16 : 8);
+        return `<g><title>${escapeHtml(title(key))}</title>
+            <text x="${x}" y="${top}" text-anchor="${anchor}">${AXES[key][0]}</text>
+            <text class="value" x="${x}" y="${top + 17}" text-anchor="${anchor}"><tspan class="t1">●</tspan> ${value(a, key)}  <tspan class="t2">●</tspan> ${value(b, key)}</text></g>`;
+    };
+    return `
+        <svg class="radar" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(axes.map(title).join(". "))}">
+            ${[25, 50, 75, 100].map(part => polygon("grid", axes.map(() => scale(part)))).join("")}
+            ${axes.map((_, i) => `<line class="grid" x1="${centerX}" y1="${centerY}" x2="${point(i, radius)[0]}" y2="${point(i, radius)[1]}"/>`).join("")}
+            ${shape(a, 1)}${shape(b, 2)}${axes.map(label).join("")}
+        </svg>
+        <p class="note">Що далі від центру, то більше гравців своєї позиції він випереджає. ${axes === CORE_AXES
+            ? "Золото й шкода героям за хвилину, решта за карту." : "Усі числа за карту, контроль у секундах."}
+            Біля «Живучості» стоять смерті: їх краще мати менше.</p>`;
+}
+
+function duelHtml({ a, b, against, together }) {
+    const side = (player, n) => `
+        <a class="duel-side t${n}" href="${playerUrl(player.nickname)}">
+            ${logoHtml(player.nickname, player.avatar_url, "avatar")}
+            <span>
+                <b>${escapeHtml(player.nickname).replaceAll("_", "_<wbr>")}</b>
+                <span>${escapeHtml(shortName(player.team))}</span>
+                <small>${player.role ? `${escapeHtml(player.role)}, ` : ""}${mapsCount(player.games)}, вінрейт ${percent(player.wins, player.games)}</small>
+            </span>
+        </a>`;
+    const [score, text] = against.maps
+        ? [`${against.wins} : ${against.maps - against.wins}`, `${mapsCount(against.maps)} одне проти одного${together.maps ? `, ще ${together.maps} в одній команді` : ""}`]
+        : together.maps ? [number(together.maps), `${plural(together.maps, "карта", "карти", "карт")} в одній команді, вінрейт ${percent(together.wins, together.maps)}`]
+        : ["–", "ще не грали одне проти одного"];
+    return `<section class="duel" aria-label="Рахунок">${side(a, 1)}<div class="duel-score"><b>${score}</b><span>${text}</span></div>${side(b, 2)}</section>`;
+}
+
+const comparedHeroHtml = (hero, body) => hero.key ? `<a href="${heroUrl(hero.key)}">${body}</a>` : `<div>${body}</div>`;
+const roundPercent = (part, total) => `${Math.round(100 * part / total)}%`;
+
+const comparedHtml = (player, n) => `
+    <section class="panel compared t${n}" aria-label="${escapeHtml(player.nickname)}">
+        <div class="compared-numbers">
+            <div><b>${percent(player.wins, player.games)}</b><span>вінрейт</span></div>
+            <div><b>${number(player.games)}</b><span>${plural(player.games, "карта", "карти", "карт")}</span></div>
+            <div title="(вбивства + допомоги) / смерті"><b>${kdaRatio(player.values.kills.value, player.values.deaths.value, player.values.assists.value)}</b><span>KDA</span></div>
+        </div>
+        <div class="compared-form"><span>${plural(player.form.length, "Остання", "Останні", "Останні")} ${mapsCount(player.form.length)}</span>${formHtml(player.form)}</div>
+        <div class="compared-heroes">${player.heroes.map(h => comparedHeroHtml(h,
+            `${imageHtml("hero", h)}<span>${escapeHtml(h.name)}</span><small title="Карт на цьому герої">${h.games}</small><b>${roundPercent(h.wins, h.games)}</b>`)).join("")}</div>
+    </section>`;
+
+const meetingsHtml = ({ a, b, against }) => panelHtml("Очні матчі", `
+    <div class="meetings">${against.series.map(({ date, tournament, maps }) => `
+        <div title="${escapeHtml(tournament)}">
+            <div>${maps.map(m => `<a class="t${m.won ? 1 : 2}" href="${matchUrl(m.map_id)}" title="${
+                escapeHtml(`${m.a.name} проти ${m.b.name}, перемога ${(m.won ? a : b).nickname}. ${tournament}`)}"></a>`).join("")}</div>
+            <span>${formatDate(date)}</span>
+        </div>`).join("")}
+    </div>`, '<span class="muted">квадрат це карта, колір показує переможця</span>');
+
+function commonHeroesHtml({ heroes }) {
+    const won = (side) => side.wins / side.games;
+    // Кращий вінрейт виділяємо, лише коли в обох досить карт: інакше різниця випадкова
+    const best = (own, other) => Math.min(own.games, other.games) >= 5 && won(own) > won(other) ? " best" : "";
+    return panelHtml("Спільні герої: вінрейт обох", `<div class="common-heroes">${heroes.map(h => comparedHeroHtml(h, `
+        ${imageHtml("portrait", h)}
+        <span>${escapeHtml(h.name)}</span>
+        <div>
+            <span class="t1${best(h.a, h.b)}"><b>${roundPercent(h.a.wins, h.a.games)}</b> <small>${h.a.games}</small></span>
+            <span class="t2${best(h.b, h.a)}"><small>${h.b.games}</small> <b>${roundPercent(h.b.wins, h.b.games)}</b></span>
+        </div>`)).join("")}</div>`, '<span class="muted">мале число це кількість карт</span>');
+}
+
+function compareHtml(data, narrow) {
+    const { a, b } = data;
+    const title = a.role === b.role ? `Серед ${peers(a.role)} провідних команд` : "Серед гравців своєї позиції";
+    const names = [a, b].map((player, i) => `<span class="team-key t${i + 1}">${escapeHtml(player.nickname)}</span>`).join(" ");
+    return `
+        ${data.chosen ? "" : `<p class="muted small">${escapeHtml(b.nickname)} ${data.against.maps
+            ? `грає проти ${escapeHtml(a.nickname)} найчастіше серед ${peers(b.role)}` : "на тій самій позиції"}. Щоб вибрати іншого гравця, натисніть на поле з ніком.</p>`}
+        ${duelHtml(data)}
+        <div class="compare">
+            ${comparedHtml(a, 1)}
+            <div class="compare-radar">${panelHtml(title, radarHtml(data, narrow), names)}</div>
+            ${comparedHtml(b, 2)}
+        </div>
+        ${data.against.maps ? meetingsHtml(data) : ""}
+        ${data.heroes.length ? commonHeroesHtml(data) : ""}`;
 }
 
 // ============================================================
@@ -1525,21 +1670,23 @@ function markMatch(name, query) {
     return `${escapeHtml(name.slice(0, start))}<mark>${escapeHtml(name.slice(start, end))}</mark>${escapeHtml(name.slice(end))}`;
 }
 
-function suggestionHtml(item, index, query, boxId) {
+function suggestionHtml(item, index, query, boxId, showKind = true) {
     const kind = SEARCH_KINDS[item.kind];
+    const note = [showKind && kind.label, !item.key && escapeHtml(item.note)].filter(Boolean).join(" · ");
     return `
         <a class="suggestion" id="${boxId}-${index}" role="option" aria-selected="false"
             data-name="${escapeHtml(item.name)}" href="${kind.url(item.name, item.key)}">
             ${item.kind === "tournament" ? '<span class="logo logo-empty">🏆</span>' : logoHtml(item.name, item.logo_url)}
             <span class="suggestion-name">${markMatch(item.name, query)}</span>
-            <span class="suggestion-note">${kind.label}${item.key ? "" : ` · ${escapeHtml(item.note)}`}</span>
+            <span class="suggestion-note">${note}</span>
         </a>
     `;
 }
 
 // Поле з підказками. Повертає функцію, що вибирає позначену підказку, а якщо не позначено, то першу.
-// kind: шукати лише "team" або "tournament"; onChoose(назва, посилання) отримує вибране
-function setupSuggestions(input, box, onChoose, kind = "") {
+// kind: шукати лише "team", "player" або "tournament"; onChoose(назва, посилання) отримує вибране;
+// ideas(): що запропонувати, поки поле порожнє
+function setupSuggestions(input, box, onChoose, kind = "", ideas = () => "") {
     let timer;
     let shownQuery = null; // запит, для якого зараз показано підказки
     let active = -1;
@@ -1569,9 +1716,10 @@ function setupSuggestions(input, box, onChoose, kind = "") {
         clearTimeout(timer);
         const query = input.value.trim();
         if (!query) {
-            shownQuery = null;
-            box.innerHTML = "";
-            setOpen(false);
+            shownQuery = "";
+            box.innerHTML = ideas();
+            setActive(-1);
+            setOpen(box.innerHTML !== "");
             return;
         }
         let results = [];
@@ -1583,7 +1731,7 @@ function setupSuggestions(input, box, onChoose, kind = "") {
         }
         if (input.value.trim() !== query) return; // поки чекали, запит змінився
 
-        if (results.length > 0) box.innerHTML = results.map((item, i) => suggestionHtml(item, i, query, box.id)).join("");
+        if (results.length > 0) box.innerHTML = results.map((item, i) => suggestionHtml(item, i, query, box.id, kind !== "player")).join("");
         else showMessage(failed ? "Сервер недоступний. Спробуйте пізніше." : "Нічого не знайдено. Перевірте запит.");
         shownQuery = failed ? null : query;
         active = -1;
@@ -1595,7 +1743,7 @@ function setupSuggestions(input, box, onChoose, kind = "") {
     const chooseBest = async () => {
         if (shownQuery !== input.value.trim()) await load();
         const target = items()[Math.max(active, 0)];
-        if (!target || !shownQuery) return false;
+        if (!target || !shownQuery && active < 0) return false; // у порожньому полі лише те, що справді позначили
         choose(target);
         return true;
     };
@@ -1609,7 +1757,10 @@ function setupSuggestions(input, box, onChoose, kind = "") {
         clearTimeout(timer);
         timer = setTimeout(load, 200); // чекаємо паузу в наборі, щоб не слати запит на кожну літеру
     });
-    input.addEventListener("focus", () => { if (box.innerHTML && input.value.trim()) setOpen(true); });
+    input.addEventListener("focus", () => {
+        if (!input.value.trim()) load();
+        else if (box.innerHTML) setOpen(true);
+    });
     input.addEventListener("keydown", (e) => {
         const count = items().length;
         if (e.key === "Enter") {
@@ -1732,8 +1883,9 @@ document.addEventListener("DOMContentLoaded", () => {
             showFields();
         };
         const suggestions = setupSuggestions(input, document.getElementById(`${key}Suggestions`), choose, kind);
-        // Назву ввели, але підказку не вибрали: беремо найкращий збіг
-        input.addEventListener("change", async () => {
+        // Назву ввели, але підказку не вибрали: беремо найкращий збіг. Саме blur: change мовчить, коли назву
+        // вибрали з підказок і стерли, не виходячи з поля
+        input.addEventListener("blur", async () => {
             const text = input.value.trim();
             if (text === (filters[key] || "")) return;
             if (!text || !await suggestions.chooseBest()) choose(text);
@@ -1845,4 +1997,89 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         button.disabled = false;
     });
+});
+
+// ============================================================
+// Порівняння гравців: вибір ніків
+// ============================================================
+document.addEventListener("DOMContentLoaded", () => {
+    const page = document.getElementById("comparePage");
+    if (!page) return;
+    document.querySelector('.nav-links a[href="players.html"]')?.classList.add("active");
+    const inputs = [document.getElementById("playerA"), document.getElementById("playerB")];
+    const narrow = window.matchMedia("(max-width: 640px)");
+    let names = ["", ""];
+    let data = null;
+    let request = 0; // відповіді на застарілі запити пропускаємо
+
+    const showNames = () => inputs.forEach((input, i) => { input.value = names[i]; });
+    const draw = () => { if (data) page.innerHTML = compareHtml(data, narrow.matches); };
+    const showError = (html) => { data = null; page.innerHTML = html; };
+
+    const load = async () => {
+        const current = ++request;
+        const query = new URLSearchParams(window.location.search);
+        names = ["a", "b"].map(key => query.get(key) || "");
+        showNames();
+        page.setAttribute("aria-busy", "true");
+        try {
+            const found = await apiGet(`/compare${window.location.search}`);
+            if (current !== request) return;
+            if (found.missing) {
+                showError(messageHtml(`Офіційних карт у статистиці ще немає: ${found.missing.map(escapeHtml).join(", ")}. Виберіть іншого гравця.`));
+            } else {
+                data = found;
+                names = [data.a.nickname, data.b.nickname];
+                showNames();
+                draw();
+                document.title = `${names.join(" – ")}: порівняння | DOTABASE`;
+                document.getElementById("compareNote").textContent =
+                    `Офіційні карти з ${new Date(data.since * 1000).toLocaleDateString("uk-UA", { timeZone: "UTC" })}, оновлено ${timeAgo(data.loaded_at)}`;
+            }
+        } catch (error) {
+            if (current !== request) return;
+            if (error.message !== "API 404") console.error(error);
+            showError(error.message !== "API 404" ? API_ERROR_HTML : messageHtml(names.some(Boolean)
+                ? "Такого гравця немає у складах провідних команд. Виберіть нік із підказок." : "Статистики гравців ще немає."));
+        }
+        page.removeAttribute("aria-busy");
+    };
+
+    const open = (a, b) => {
+        window.history.pushState(null, "", compareUrl(a, b));
+        load();
+    };
+
+    inputs.forEach((input, i) => {
+        const box = document.getElementById(`${input.id}Suggestions`);
+        // Порожнє поле одразу пропонує тих, хто найчастіше грав проти другого гравця
+        const ideas = () => {
+            const other = data && (i ? data.a : data.b);
+            if (!other?.rivals.length) return "";
+            return `<div class="suggestion-empty">Найчастіші суперники ${escapeHtml(other.nickname)}</div>${other.rivals.map((rival, n) => {
+                const score = [rival.wins, rival.maps - rival.wins];
+                const note = `${mapsCount(rival.maps)}, рахунок ${(i ? score : score.reverse()).join(" : ")}`;
+                return suggestionHtml({ kind: "player", name: rival.nickname, logo_url: rival.avatar_url, note }, n, "", box.id, false);
+            }).join("")}`;
+        };
+        const choose = (name) => {
+            input.blur(); // на телефоні ховає клавіатуру
+            const other = names[1 - i];
+            if (name === other) open(names[1], names[0]); // вибрали того, хто вже навпроти: міняємо місцями
+            else open(...(i ? [other, name] : [name, other]));
+        };
+        input.addEventListener("focus", () => {
+            input.placeholder = names[i] || input.placeholder;
+            input.value = "";
+        });
+        const suggestions = setupSuggestions(input, box, choose, "player", ideas);
+        input.addEventListener("blur", () => {
+            suggestions.close();
+            showNames();
+        });
+    });
+    document.getElementById("swapPlayers").addEventListener("click", () => { if (data) open(names[1], names[0]); });
+    window.addEventListener("popstate", load);
+    narrow.addEventListener("change", draw);
+    load();
 });

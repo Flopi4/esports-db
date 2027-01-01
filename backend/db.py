@@ -491,7 +491,7 @@ def list_players() -> list[dict]:
     conn = connect()
     try:
         return conn.fetchall(
-            "SELECT p.nickname, p.role, p.avatar_url, t.name AS team, t.logo_url, t.rating "
+            "SELECT p.nickname, p.role, p.account_id, p.avatar_url, t.name AS team, t.logo_url, t.rating "
             "FROM players p JOIN teams t ON t.id = p.team_id "
             "ORDER BY COALESCE(t.rating, 0) DESC, p.id"
         )
@@ -516,6 +516,15 @@ def get_player(name: str) -> dict | None:
         conn.close()
 
 
+def known_maps() -> set[int]:
+    """ID усіх карт, які є в базі."""
+    conn = connect()
+    try:
+        return {r["map_id"] for r in conn.fetchall("SELECT map_id FROM match_maps")}
+    finally:
+        conn.close()
+
+
 def map_details(map_ids: list[int]) -> dict[int, dict]:
     """Турнір, команди та переможець для карт, які є в базі."""
     if not map_ids:
@@ -523,7 +532,7 @@ def map_details(map_ids: list[int]) -> dict[int, dict]:
     conn = connect()
     try:
         rows = conn.fetchall(
-            "SELECT mm.map_id, mm.winner_team_id, m.tournament, m.tournament_id, m.team1_id, "
+            "SELECT mm.map_id, mm.match_id, mm.winner_team_id, m.played_on, m.tournament, m.tournament_id, m.team1_id, "
             "a.name AS team1, b.name AS team2, a.logo_url AS logo1, b.logo_url AS logo2 "
             "FROM match_maps mm JOIN matches m ON m.id = mm.match_id "
             "JOIN teams a ON a.id = m.team1_id JOIN teams b ON b.id = m.team2_id "
@@ -663,8 +672,8 @@ def _search_rows(kind: str | None) -> tuple[list[dict], list[dict], list[dict]]:
         players = conn.fetchall(
             "SELECT p.nickname AS name, t.name AS team, COALESCE(p.avatar_url, t.logo_url) AS logo_url "
             "FROM players p JOIN teams t ON t.id = p.team_id"
-        ) if kind is None else []
-        tournaments = [] if kind == "team" else conn.fetchall(
+        ) if kind in (None, "player") else []
+        tournaments = [] if kind in ("team", "player") else conn.fetchall(
             "SELECT tournament AS name, 'Dota 2' AS discipline, MAX(played_on) AS last_day "
             "FROM matches GROUP BY tournament" if kind == "tournament" else
             "SELECT t.name, t.discipline, MAX(m.played_on) AS last_day FROM tournaments t "
@@ -678,7 +687,7 @@ def _search_rows(kind: str | None) -> tuple[list[dict], list[dict], list[dict]]:
 def search(query: str, limit: int = 8, kind: str | None = None, extra: list[dict] | None = None) -> list[dict]:
     """Пошук команд, гравців і турнірів, а також extra (героїв і предметів) без урахування регістру.
     Спершу точніші збіги, серед однакових провідні команди та ті, що мають більше матчів.
-    kind="team" або "tournament" шукає лише їх (для турнірів тоді потрібні ті, чиї матчі є в базі)."""
+    kind="team", "player" або "tournament" шукає лише їх: гравців тоді ще й за командою, а турніри ті, чиї матчі є в базі."""
     q = " ".join(query.lower().split())
     if not q:
         return []
@@ -686,20 +695,22 @@ def search(query: str, limit: int = 8, kind: str | None = None, extra: list[dict
     teams, players, tournaments = _search_rows(kind)
     found = []  # (ранг, провідні першими, більше матчів першими, результат)
 
-    def add(kind: str, row: dict, note: str, featured: bool, matches: int, tag: str | None = None) -> None:
-        rank = _search_rank(q, row["name"], tag)
+    def add(kind: str, row: dict, rank: int | None, note: str, featured: bool, matches: int) -> None:
         if rank is not None:
             item = {"kind": kind, "name": row["name"], "note": note, "logo_url": row.get("logo_url")}
             found.append((rank, not featured, -matches, item))
 
     for t in teams:
-        add("team", t, f'матчів: {t["matches"]}', bool(t["featured"]), t["matches"], t["tag"])
+        add("team", t, _search_rank(q, t["name"], t["tag"]), f'матчів: {t["matches"]}', bool(t["featured"]), t["matches"])
     for p in players:
-        add("player", p, p["team"], True, 0)
+        rank = _search_rank(q, p["name"])
+        if rank is None and kind == "player" and _search_rank(q, p["team"]) is not None:
+            rank = 4    # шукали команду: показуємо її склад
+        add("player", p, rank, p["team"], True, 0)
     for t in tournaments:
         # новіші турніри першими: замість кількості матчів порівнюємо номер дня
         day = date.fromisoformat(str(t["last_day"])).toordinal() if t["last_day"] else 0
-        add("tournament", t, t["discipline"], False, day)
+        add("tournament", t, _search_rank(q, t["name"]), t["discipline"], False, day)
 
     for e in extra or []:
         ranks = [rank for tag in (None, *e["tags"]) if (rank := _search_rank(q, e["name"], tag)) is not None]

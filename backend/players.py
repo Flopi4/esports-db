@@ -50,7 +50,7 @@ def _load(account_id: int) -> dict:
     for key in AVERAGES:
         values = [m[key] for m in official if m[key] is not None]
         if values:
-            averages[key] = round(sum(values) / len(values), 1)
+            averages[key] = round(sum(values) / len(values), 3)
     return {
         "wins": sum(wins.values()),
         "losses": len(official) - sum(wins.values()),

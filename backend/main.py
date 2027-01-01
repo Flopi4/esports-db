@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import auth
+import compare
 import db
 import maps
 import messages
@@ -55,6 +56,7 @@ def _sync_loop(stop: threading.Event) -> None:
                 log.info("OpenDota: оновлено, нових карт %d", added)
                 wait_left = SYNC_EVERY
             wiki.refresh_meta()
+            compare.refresh()
             pause = wait_left
         except Exception as error:
             log.warning("OpenDota: оновити не вдалося (%s), наступна спроба за 5 хвилин", error)
@@ -126,6 +128,7 @@ app.include_router(auth.router)
 app.include_router(user_profile.router)
 app.include_router(messages.router)
 app.include_router(players_api.router)
+app.include_router(compare.router)
 app.include_router(maps.router)
 app.include_router(wiki.router)
 
@@ -220,7 +223,7 @@ def entity_matches(name: str):
 @app.get("/api/search", summary="Пошук команд, гравців, турнірів, героїв і предметів")
 def search(
     q: str = Query(..., min_length=1, max_length=50),
-    kind: Literal["team", "tournament"] | None = Query(None, description="Шукати лише команди або турніри"),
+    kind: Literal["team", "player", "tournament"] | None = Query(None, description="Шукати лише команди, гравців або турніри"),
 ):
     return {"query": q, "results": db.search(q, kind=kind, extra=None if kind else wiki.search_entries())}
 
